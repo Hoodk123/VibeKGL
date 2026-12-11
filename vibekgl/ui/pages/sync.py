@@ -9,7 +9,7 @@ from workpeg.ui import (
 
 from components import PageHeader
 
-API = "http://localhost:8000/api/v1"   # not a secret; changed at deploy
+API = "https://vibekgl.netlify.app/api/v1"   # not a secret; changed at deploy
 PLACES = "places"
 BOOKINGS = "bookings"
 TOURISTS = "tourists"
