@@ -36,6 +36,13 @@ Pages: `/` is the landing story, `/explore` the map and list, `/saved` saved
 visits. A static host must serve `index.html` for those paths (SPA fallback).
 Optionally set `VITE_HOST_URL` to change where the "For hosts" links point.
 
+Landing photos are read from `public/img/` (`hero-1..3.webp`, `step-1..3.webp`,
+`nbhd-kimihurura.webp`, `nbhd-nyamirambo.webp`, `nbhd-kimironko.webp`). A missing
+file shows a warm-paper tile with an icon. List each photo's author, source,
+licence and alt text in `src/data/credits.ts`; the footer credits line shows only
+those entries. Landing effects (React Bits, in `src/components/fx/`) load after
+the page is idle and stay static when the visitor prefers reduced motion.
+
 Quality checks:
 
 ```sh

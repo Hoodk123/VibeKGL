@@ -1,6 +1,21 @@
 import { useMemo, useState, type MouseEvent } from 'react'
-import { ArrowRight, HandCoins, MapPin, Store, UsersRound } from 'lucide-react'
+import {
+  ArrowRight,
+  HandCoins,
+  Image as ImageIcon,
+  MapPin,
+  MapPinned,
+  Smartphone,
+  Store,
+  UsersRound,
+  type LucideIcon,
+} from 'lucide-react'
 import { CategoryTile } from '@/components/category-tile'
+import { HeroGlow, HeroHeadline, HostCardFrame, Marquee, RevealOnScroll } from '@/components/landing-fx'
+import { SiteImage, type ImageState } from '@/components/site-image'
+import { photoCredits } from '@/data/credits'
+import { categoryLabels } from '@/lib/api'
+import { apiCategories, categoryIcons } from '@/lib/category-icons'
 import { explorePath, linkHandler } from '@/lib/router'
 import type { Place } from '@/types/place'
 import '@/landing.css'
@@ -13,20 +28,46 @@ const KIGALI_STATIC_MAP =
     ? ''
     : `https://api.mapbox.com/styles/v1/mapbox/light-v11/static/30.0619,-1.9441,11.4,0/640x520@2x?logo=false&attribution=false&access_token=${encodeURIComponent(MAPBOX_TOKEN)}`
 
-const steps = [
+const HEADLINE = 'Spend a day in Kigali like you live here.'
+
+const steps: Array<{ title: string; body: string; file: string; alt: string; icon: LucideIcon }> = [
   {
     title: 'Pick a local host',
-    body: 'Browse cooks, artisans, guides and storytellers by neighborhood, and choose someone whose day you want to share.',
+    body: 'Browse home cooks, artisans, guides and culture hosts by neighborhood, then send a request for the day you want.',
+    file: 'step-1.webp',
+    alt: 'Choosing a local host in Kigali',
+    icon: UsersRound,
   },
   {
     title: 'Meet at a public spot',
-    body: 'Every host names a public meeting point, like a café, market gate or bus stop. You never need a home address.',
+    body: 'Each place lists a public meeting point, like a café, market gate or bus stop. You never need a home address.',
+    file: 'step-2.webp',
+    alt: 'A public meeting point in Kigali',
+    icon: MapPin,
   },
   {
     title: 'Pay the host directly with MoMo',
-    body: 'Your booking request shows the host’s MoMo pay code. You pay them yourself.',
+    body: 'Your request shows the host’s MoMo pay code. You pay them yourself; VibeKGL takes no payment.',
+    file: 'step-3.webp',
+    alt: 'Paying a host with Mobile Money on a phone',
+    icon: Smartphone,
   },
 ]
+
+const neighborhoods = [
+  { name: 'Kimihurura', file: 'nbhd-kimihurura.webp' },
+  { name: 'Nyamirambo', file: 'nbhd-nyamirambo.webp' },
+  { name: 'Kimironko', file: 'nbhd-kimironko.webp' },
+]
+
+function placesIn(places: Place[], neighborhood: string) {
+  const name = neighborhood.toLowerCase()
+  return places.filter((place) => place.neighborhood.toLowerCase().includes(name)).length
+}
+
+function plural(count: number, word: string) {
+  return `${count} ${word}${count === 1 ? '' : 's'}`
+}
 
 const differences = [
   {
@@ -42,7 +83,7 @@ const differences = [
   {
     icon: HandCoins,
     title: 'Money goes straight to the host',
-    body: 'You pay with MoMo to the host’s own code. VibeKGL never holds your money.',
+    body: 'You pay with MoMo to the host’s own pay code. VibeKGL never holds your money.',
   },
 ]
 
@@ -57,7 +98,7 @@ function scrollToHowItWorks(event: MouseEvent<HTMLAnchorElement>) {
   target.focus({ preventScroll: true })
 }
 
-function HeroVisual({ heroPlace, loadState }: { heroPlace: Place | null; loadState: LoadState }) {
+function HeroFallback({ heroPlace }: { heroPlace: Place | null }) {
   const [photoFailed, setPhotoFailed] = useState(false)
   const [mapFailed, setMapFailed] = useState(false)
 
@@ -81,8 +122,8 @@ function HeroVisual({ heroPlace, loadState }: { heroPlace: Place | null; loadSta
     )
   }
 
-  // While places load, keep the panel quiet so a photo can replace it without a map flash.
-  const showMap = loadState !== 'loading' && KIGALI_STATIC_MAP !== '' && !mapFailed
+  // Shown at once, not after the API answers: it is the largest thing above the fold.
+  const showMap = KIGALI_STATIC_MAP !== '' && !mapFailed
   return (
     <figure className="landing-hero-visual is-panel">
       {showMap && (
@@ -99,6 +140,42 @@ function HeroVisual({ heroPlace, loadState }: { heroPlace: Place | null; loadSta
       </figcaption>
       {showMap && <small className="landing-map-credit">© Mapbox © OpenStreetMap</small>}
     </figure>
+  )
+}
+
+/** hero-1..3 from public/img; without hero-1, a host photo or the calm Kigali map panel. */
+function HeroVisual({ heroPlace }: { heroPlace: Place | null }) {
+  const [mainState, setMainState] = useState<ImageState>('loading')
+  return (
+    <div className={`landing-hero-gallery${mainState === 'loaded' ? ' has-gallery' : ''}`}>
+      <SiteImage
+        file="hero-1.webp"
+        alt="Kigali, seen with a local host"
+        icon={ImageIcon}
+        className="landing-hero-main"
+        priority
+        onStateChange={setMainState}
+        fallback={
+          <HeroFallback key={heroPlace?.id ?? 'panel'} heroPlace={heroPlace} />
+        }
+      />
+      {mainState === 'loaded' && (
+        <>
+          <SiteImage
+            file="hero-2.webp"
+            alt="A street in Kigali"
+            icon={MapPinned}
+            className="landing-hero-side"
+          />
+          <SiteImage
+            file="hero-3.webp"
+            alt="A local host at work in Kigali"
+            icon={UsersRound}
+            className="landing-hero-side"
+          />
+        </>
+      )}
+    </div>
   )
 }
 
@@ -145,11 +222,12 @@ function FeaturedHosts({ places, loadState }: { places: Place[]; loadState: Load
             href={explorePath(place.id)}
             onClick={linkHandler(explorePath(place.id))}
           >
+            <HostCardFrame>
             <div className="landing-host-photo">
               {place.photos[0] ? (
                 <img
                   src={place.photos[0]}
-                  alt=""
+                  alt={`${place.title}, photo shared by the host.`}
                   loading="lazy"
                   referrerPolicy="no-referrer"
                 />
@@ -165,6 +243,7 @@ function FeaturedHosts({ places, loadState }: { places: Place[]; loadState: Load
                 {place.neighborhood}
               </span>
             </div>
+            </HostCardFrame>
           </a>
         </li>
       ))}
@@ -172,15 +251,83 @@ function FeaturedHosts({ places, loadState }: { places: Place[]; loadState: Load
   )
 }
 
+function NeighborhoodCards({ places, loadState }: { places: Place[]; loadState: LoadState }) {
+  return (
+    <ul className="landing-neighborhoods">
+      {neighborhoods.map(({ name, file }) => {
+        const count = placesIn(places, name)
+        return (
+          <li key={name}>
+            <a className="landing-neighborhood" href="/explore" onClick={linkHandler('/explore')}>
+              <SiteImage
+                file={file}
+                alt={`${name}, a neighborhood of Kigali`}
+                icon={MapPinned}
+                className="landing-neighborhood-photo"
+              />
+              <span className="landing-neighborhood-copy">
+                <strong>{name}</strong>
+                {loadState === 'ready' && (
+                  <span>{count === 0 ? 'No places listed yet' : `${plural(count, 'place')} listed`}</span>
+                )}
+              </span>
+            </a>
+          </li>
+        )
+      })}
+    </ul>
+  )
+}
+
+function useMarqueeItems(places: Place[]) {
+  return useMemo(() => {
+    const names = new Set(neighborhoods.map((item) => item.name))
+    places.forEach((place) => {
+      const name = place.neighborhood.split(',')[0].trim()
+      if (name !== '' && name !== 'Kigali') names.add(name)
+    })
+    const items = [
+      ...apiCategories.map((category) => {
+        const Icon = categoryIcons[category]
+        return (
+          <span className={`landing-marquee-item is-${category.toLowerCase()}`} key={category}>
+            <Icon aria-hidden="true" size={15} />
+            {categoryLabels[category]}
+          </span>
+        )
+      }),
+      ...[...names].map((name) => (
+        <span className="landing-marquee-item" key={name}>
+          <MapPin aria-hidden="true" size={15} />
+          {name}
+        </span>
+      )),
+    ]
+    // Alternate host types and neighborhoods so the strip reads as a mix.
+    const types = items.slice(0, apiCategories.length)
+    const areas = items.slice(apiCategories.length)
+    const mixed = []
+    for (let index = 0; index < Math.max(types.length, areas.length); index++) {
+      if (types[index]) mixed.push(types[index])
+      if (areas[index]) mixed.push(areas[index])
+    }
+    return mixed
+  }, [places])
+}
+
 export function LandingPage({ places, loadState }: { places: Place[]; loadState: LoadState }) {
   const heroPlace = places.find((place) => place.photos.length > 0) ?? null
+  const marqueeItems = useMarqueeItems(places)
 
   return (
     <main className="landing">
       <section className="landing-hero" aria-labelledby="landing-title">
         <div className="landing-hero-copy">
+          <HeroGlow />
           <p className="landing-eyebrow">Kigali, through local hosts</p>
-          <h1 id="landing-title">Spend a day in Kigali like you live here.</h1>
+          <div id="landing-title">
+            <HeroHeadline text={HEADLINE} />
+          </div>
           <p className="landing-lede">
             Meet a local cook, artisan or guide at a public spot, spend a few hours in
             their part of the city, and pay them directly with MoMo.
@@ -194,13 +341,17 @@ export function LandingPage({ places, loadState }: { places: Place[]; loadState:
               How it works
             </a>
           </div>
+          {/* Always rendered, so the count arriving later does not shift the page. */}
+          <p className="landing-count" aria-live="polite">
+            {loadState === 'ready' && places.length > 0
+              ? `${plural(places.length, 'place')} published by local hosts so far.`
+              : '\u00a0'}
+          </p>
         </div>
-        <HeroVisual
-          key={heroPlace?.id ?? 'panel'}
-          heroPlace={heroPlace}
-          loadState={loadState}
-        />
+        <HeroVisual heroPlace={heroPlace} />
       </section>
+
+      <Marquee items={marqueeItems} label="Neighborhoods and kinds of hosts on VibeKGL" />
 
       <section
         className="landing-section"
@@ -212,11 +363,21 @@ export function LandingPage({ places, loadState }: { places: Place[]; loadState:
         <ol className="landing-steps">
           {steps.map((step, index) => (
             <li key={step.title}>
-              <span className="landing-step-number" aria-hidden="true">
-                {index + 1}
-              </span>
-              <h3>{step.title}</h3>
-              <p>{step.body}</p>
+              <RevealOnScroll index={index}>
+                <SiteImage
+                  file={step.file}
+                  alt={step.alt}
+                  icon={step.icon}
+                  className="landing-step-photo"
+                />
+                <div className="landing-step-copy">
+                  <span className="landing-step-number" aria-hidden="true">
+                    {index + 1}
+                  </span>
+                  <h3>{step.title}</h3>
+                  <p>{step.body}</p>
+                </div>
+              </RevealOnScroll>
             </li>
           ))}
         </ol>
@@ -245,6 +406,16 @@ export function LandingPage({ places, loadState }: { places: Place[]; loadState:
         <FeaturedHosts places={places} loadState={loadState} />
       </section>
 
+      <section className="landing-section" aria-labelledby="neighborhoods-title">
+        <div className="landing-section-heading">
+          <h2 id="neighborhoods-title">Start with a neighborhood</h2>
+          <a href="/explore" onClick={linkHandler('/explore')}>
+            Open the map
+          </a>
+        </div>
+        <NeighborhoodCards places={places} loadState={loadState} />
+      </section>
+
       <section className="landing-section" aria-labelledby="hosts-title">
         <div className="landing-for-hosts">
           <Store aria-hidden="true" size={22} />
@@ -252,7 +423,7 @@ export function LandingPage({ places, loadState }: { places: Place[]; loadState:
             <h2 id="hosts-title">Run a local business in Kigali? List it here.</h2>
             <p>
               Publish your place, choose a public meeting point and add your MoMo pay code.
-              Visitors send requests straight to you.
+              Visitors’ requests arrive in your VibeKGL workspace.
             </p>
           </div>
           <a className="landing-secondary" href={HOST_URL} target="_blank" rel="noreferrer">
@@ -280,6 +451,24 @@ export function LandingPage({ places, loadState }: { places: Place[]; loadState:
         <p className="landing-footer-note">
           Pins show public meeting points, not host addresses.
         </p>
+        {photoCredits.length > 0 && (
+          <p className="landing-footer-note landing-credits">
+            Photo credits:{' '}
+            {photoCredits.map((credit, index) => (
+              <span key={credit.file}>
+                {index > 0 && ' · '}
+                {credit.url ? (
+                  <a href={credit.url} target="_blank" rel="noreferrer">
+                    {credit.author}
+                  </a>
+                ) : (
+                  credit.author
+                )}
+                , {credit.source} ({credit.license})
+              </span>
+            ))}
+          </p>
+        )}
       </footer>
     </main>
   )

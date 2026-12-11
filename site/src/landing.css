@@ -231,11 +231,23 @@
   padding: 0;
 }
 
-.landing-steps li {
+.landing-step-copy {
   column-gap: 0.9rem;
   display: grid;
   grid-template-columns: 2.25rem minmax(0, 1fr);
+  margin-top: 0.9rem;
   row-gap: 0.3rem;
+}
+
+.landing-step-photo {
+  aspect-ratio: 16 / 9;
+  border-radius: 12px;
+}
+
+/* Without its photo a step keeps a short tile, not a large empty frame. */
+.landing-step-photo[data-state='missing'] {
+  aspect-ratio: auto;
+  height: 4.5rem;
 }
 
 .landing-step-number {
@@ -284,21 +296,41 @@
 }
 
 .landing-host-card {
+  border-radius: 12px;
+  color: inherit;
+  display: block;
+  height: 100%;
+  text-decoration: none;
+}
+
+.landing-host-frame {
   background: #fff;
   border: 1px solid #e5e2dc;
   border-radius: 12px;
-  color: inherit;
+  box-shadow: none;
   display: grid;
   gap: 0.85rem;
   grid-template-columns: 6.5rem minmax(0, 1fr);
+  height: 100%;
   padding: 0.5rem;
-  text-decoration: none;
   transition: border-color 160ms ease-out, box-shadow 160ms ease-out;
 }
 
-.landing-host-card:hover {
+.landing-host-card:hover .landing-host-frame {
   border-color: #c9c4ba;
   box-shadow: 0 10px 24px -18px #1c191766;
+}
+
+/* TiltedCard sizes its face absolutely; let the card's content set its height. */
+.landing-host-tilt,
+.landing-host-tilt .tilted-card__front {
+  height: 100%;
+  position: relative;
+}
+
+.landing-host-tilt .tilted-card__front {
+  inset: auto;
+  overflow: visible;
 }
 
 .landing-host-photo {
@@ -414,6 +446,162 @@
   font-size: 0.75rem;
 }
 
+/* Hero glow, count, gallery */
+
+.landing-hero-copy {
+  isolation: isolate;
+  position: relative;
+}
+
+.landing-glow {
+  /* The static glow; the Aurora effect fades in over it once the page is idle. */
+  background:
+    radial-gradient(60% 55% at 20% 35%, #f6d9a866, transparent 70%),
+    radial-gradient(45% 45% at 70% 20%, #b9d3b140, transparent 70%);
+  inset: -2.5rem calc(var(--gutter) * -1) auto;
+  height: 80%;
+  -webkit-mask-image: radial-gradient(75% 70% at 40% 45%, #000 40%, transparent 100%);
+  mask-image: radial-gradient(75% 70% at 40% 45%, #000 40%, transparent 100%);
+  pointer-events: none;
+  position: absolute;
+  z-index: -1;
+}
+
+.landing-count {
+  color: #57534e;
+  font-size: 0.85rem;
+  margin-top: 1.1rem;
+}
+
+.landing-hero-gallery {
+  display: grid;
+  gap: 0.6rem;
+}
+
+.landing-hero-main {
+  aspect-ratio: 4 / 3;
+  border-radius: 12px;
+}
+
+.landing-hero-side {
+  display: none;
+}
+
+/* Site images: a warm-paper tile that a loaded photo covers */
+
+.site-image {
+  background: #f1eee8;
+  overflow: hidden;
+  position: relative;
+}
+
+.site-image-tile {
+  align-items: center;
+  color: #a8a29e;
+  display: flex;
+  inset: 0;
+  justify-content: center;
+  position: absolute;
+}
+
+.site-image img {
+  height: 100%;
+  inset: 0;
+  object-fit: cover;
+  opacity: 0;
+  position: absolute;
+  transition: opacity 300ms ease-out;
+  width: 100%;
+}
+
+.site-image[data-state='loaded'] img {
+  opacity: 1;
+}
+
+/* Marquee */
+
+.landing-marquee {
+  border-block: 1px solid #e5e2dc;
+  overflow: hidden;
+  padding: 0.85rem 0;
+}
+
+.landing-marquee-static {
+  display: flex;
+  gap: 1.75rem;
+  list-style: none;
+  margin: 0;
+  overflow: hidden;
+  padding: 0 var(--gutter);
+  white-space: nowrap;
+}
+
+.landing-marquee-item {
+  align-items: center;
+  color: #57534e;
+  display: inline-flex;
+  font-size: 0.9rem;
+  gap: 0.4rem;
+  white-space: nowrap;
+}
+
+.landing-marquee-item svg {
+  color: var(--pin, #15803d);
+}
+
+/* Neighborhoods */
+
+.landing-neighborhoods {
+  display: grid;
+  gap: 0.85rem;
+  list-style: none;
+  margin: 1.5rem 0 0;
+  padding: 0;
+}
+
+.landing-neighborhood {
+  align-items: center;
+  background: #fff;
+  border: 1px solid #e5e2dc;
+  border-radius: 12px;
+  color: inherit;
+  display: grid;
+  gap: 0.85rem;
+  grid-template-columns: 5.5rem minmax(0, 1fr);
+  padding: 0.5rem;
+  text-decoration: none;
+  transition: border-color 160ms ease-out;
+}
+
+.landing-neighborhood:hover {
+  border-color: #c9c4ba;
+}
+
+.landing-neighborhood-photo {
+  aspect-ratio: 1;
+  border-radius: 8px;
+}
+
+.landing-neighborhood-copy {
+  display: grid;
+  gap: 0.2rem;
+}
+
+.landing-neighborhood-copy strong {
+  font-family: var(--font-serif);
+  font-size: 1.1rem;
+  font-weight: 600;
+}
+
+.landing-neighborhood-copy span {
+  color: #57534e;
+  font-size: 0.82rem;
+}
+
+.landing-credits a {
+  color: inherit;
+}
+
 /* Wider screens */
 
 @media (min-width: 640px) {
@@ -427,7 +615,7 @@
     grid-template-columns: repeat(3, minmax(0, 1fr));
   }
 
-  .landing-steps li {
+  .landing-step-copy {
     grid-template-columns: 1fr;
   }
 
@@ -436,13 +624,30 @@
     margin-bottom: 0.4rem;
   }
 
-  .landing-host-card {
+  .landing-host-frame {
+    align-content: start;
     grid-template-columns: 1fr;
-    height: 100%;
   }
 
   .landing-host-photo {
     aspect-ratio: 4 / 3;
+  }
+
+  .landing-neighborhoods {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+
+  .landing-neighborhood {
+    align-items: start;
+    grid-template-columns: 1fr;
+  }
+
+  .landing-neighborhood-photo {
+    aspect-ratio: 4 / 3;
+  }
+
+  .landing-neighborhood-copy {
+    padding: 0 0.4rem 0.4rem;
   }
 
   .landing-host-copy {
@@ -479,6 +684,22 @@
     padding-block: 3.75rem;
   }
 
+  .landing-hero-gallery.has-gallery {
+    grid-template-columns: 2fr 1fr;
+    grid-template-rows: 1fr 1fr;
+  }
+
+  .has-gallery .landing-hero-main {
+    aspect-ratio: auto;
+    grid-row: 1 / 3;
+    min-height: 22rem;
+  }
+
+  .has-gallery .landing-hero-side {
+    border-radius: 12px;
+    display: block;
+  }
+
   .landing-section > * {
     margin-inline: auto;
     max-width: 72rem;
@@ -493,7 +714,9 @@
 @media (prefers-reduced-motion: reduce) {
   .landing-primary,
   .landing-secondary,
-  .landing-host-card {
+  .landing-host-frame,
+  .landing-neighborhood,
+  .site-image img {
     transition: none;
   }
 }

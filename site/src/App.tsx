@@ -1,7 +1,6 @@
-import { useCallback, useEffect, useMemo, useState } from 'react'
+import { lazy, Suspense, useCallback, useEffect, useMemo, useState } from 'react'
 import { Bookmark, MapPin, SlidersHorizontal, Star } from 'lucide-react'
 import { BookingDialog } from '@/components/booking-dialog'
-import { DiscoveryMap } from '@/components/discovery-map'
 import { ExperienceDetailSheet } from '@/components/experience-detail-sheet'
 import { LandingPage } from '@/components/landing-page'
 import { ApiError, fetchPlaces } from '@/lib/api'
@@ -10,6 +9,11 @@ import { linkHandler, navigate, useLocation } from '@/lib/router'
 import { readSavedVisits, writeSavedVisits } from '@/lib/saved-visits'
 import type { BookingRecord, Place } from '@/types/place'
 import './App.css'
+
+// Mapbox GL is large: load it only when Explore opens, never on the landing page.
+const DiscoveryMap = lazy(() =>
+  import('@/components/discovery-map').then((module) => ({ default: module.DiscoveryMap })),
+)
 
 const categories = [
   'All',
@@ -462,13 +466,15 @@ function App() {
                 {visibleExperiences.length === 1 ? 'place' : 'places'} in view
               </span>
             </div>
-            <DiscoveryMap
-              experiences={visibleExperiences}
-              selectedId={selectedId}
-              hoveredId={hoveredId}
-              isVisible={mobileView === 'map'}
-              onSelect={handleSelectExperience}
-            />
+            <Suspense fallback={<div className="map-region" aria-label="Loading the map" />}>
+              <DiscoveryMap
+                experiences={visibleExperiences}
+                selectedId={selectedId}
+                hoveredId={hoveredId}
+                isVisible={mobileView === 'map'}
+                onSelect={handleSelectExperience}
+              />
+            </Suspense>
           </section>
         </main>
       ) : (
