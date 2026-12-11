@@ -15,6 +15,8 @@ from components import EmptyState, ErrorState, LoadingState
 from pages.home import HomePage
 from pages.tourists import TouristsPage
 from pages.tourist import TouristPage
+from pages.bookings import BookingsPage
+from pages.booking import BookingPage
 from pages.not_found import NotFoundPage
 from pages.map import MapPage
 
@@ -75,6 +77,8 @@ class Main(Router):
             Route("/map", MapPage),
             Route("/tourists", TouristsPage),
             Route("/tourists/[tourist_id]", TouristPage),
+            Route("/bookings", BookingsPage),
+            Route("/bookings/[booking_id]", BookingPage),
         ]),
     ]
     not_found = NotFoundPage

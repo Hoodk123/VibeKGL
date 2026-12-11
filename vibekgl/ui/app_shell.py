@@ -19,6 +19,8 @@ class AppShell(Shell):
             ),
             NavSection(
                 "Manage",
+                NavItem("Bookings", biz_url("/bookings"),
+                        icon="calendar-event"),
                 NavItem("Tourists", biz_url("/tourists"), icon="users"),
             ),
             fixed=NavFixed(NavItem("Home", biz_url("/"), icon="home")),

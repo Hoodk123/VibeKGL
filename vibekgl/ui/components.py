@@ -92,21 +92,46 @@ class ErrorState(Component):
 
 
 class StatusTag(Component):
-    """A customer's status as a labelled, toned Tag.
+    """A booking's status as a labelled, toned Tag.
 
-    Tag(tone=) takes a literal, so each status is its own branch.
+    Tag(tone=) takes a literal, so each status is its own branch. The value
+    is the mutable_select ref the bookings table stores.
     """
 
     def __init__(self, status):
         self.status = status
 
     def build(self):
-        if self.status == "active":
-            return Tag("Active", tone="success", dot=True)
-        elif self.status == "churned":
-            return Tag("Churned", tone="neutral", dot=True)
+        if self.status == "confirmed":
+            return Tag("Confirmed", tone="accent", dot=True)
+        elif self.status == "visited":
+            return Tag("Visited", tone="success", dot=True)
+        elif self.status == "no_show":
+            return Tag("No-show", tone="warning", dot=True)
+        elif self.status == "cancelled":
+            return Tag("Cancelled", tone="critical", dot=True)
         else:
-            return Tag("Lead", tone="info", dot=True)
+            return Tag("Reserved", tone="info", dot=True)
+
+
+class StatusSelect(Component):
+    """Pick a booking status; the values are the table's choice refs."""
+
+    def __init__(self, value, on_change):
+        self.value = value
+        self.on_change = on_change
+
+    def build(self):
+        return Select(
+            options=[
+                {"value": "reserved", "label": "Reserved"},
+                {"value": "confirmed", "label": "Confirmed"},
+                {"value": "visited", "label": "Visited"},
+                {"value": "no_show", "label": "No-show"},
+                {"value": "cancelled", "label": "Cancelled"},
+            ],
+            value=self.value, on_change=self.on_change, label="Status",
+        )
 
 
 class CountrySelect(Component):

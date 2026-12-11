@@ -1,12 +1,18 @@
 # Start the vibekgl dev install (page + function) on https://vibekgl.dev.workpeg.com
 #
-#   .\dev.ps1            -> page + function if WORKPEG_PK is set, else page only
-#   .\dev.ps1 -UiOnly    -> workpeg ui serve ui/ --fake-cloud     (page only)
+#   .\dev.ps1               -> workpeg ui serve ui/ --fake-cloud   (page only)
+#   .\dev.ps1 -WithFunction -> workpeg project serve . --fake-cloud (page + function)
+#
+# -WithFunction needs WORKPEG_PK (loaded from .env below). On Windows the
+# workpeg SDK (0.176.0) cannot run it: it re-launches itself with os.execve,
+# which on Windows splits its "python -c" code at the first space and fails
+# with "SyntaxError: invalid syntax" on "import". Run -WithFunction from WSL
+# or macOS/Linux until the SDK fixes that. The page itself needs no key.
 #
 # workpeg finds mkcert with a plain PATH lookup, so any install works
 # (winget, choco or scoop). This script reloads PATH from the registry first,
 # so a tool installed after this terminal was opened is still found.
-param([switch]$UiOnly)
+param([switch]$WithFunction, [switch]$UiOnly)
 $ErrorActionPreference = 'Stop'
 Set-Location $PSScriptRoot
 
@@ -66,13 +72,19 @@ foreach ($envFile in @((Join-Path $PSScriptRoot '.env'), (Join-Path (Split-Path 
 if ($env:WORKPEG_PK) { Write-Host "WORKPEG_PK loaded from .env." }
 
 # The page needs no key. WORKPEG_PK (peg page > "API & SDK" > "Generate token"
-# on developers.workpeg.com, available once the peg is approved) is only for
-# running the function locally. Without it, serve the page alone.
-if ($UiOnly -or -not $env:WORKPEG_PK) {
-    if (-not $UiOnly) {
-        Write-Host "WORKPEG_PK not set: serving the page only (no local function). Set it to run the function too."
-    }
-    workpeg ui serve ui/ --fake-cloud
-} else {
+# on developers.workpeg.com) is only for running the function locally.
+$onWindows = [System.Environment]::OSVersion.Platform -eq 'Win32NT'
+if ($WithFunction -and -not $env:WORKPEG_PK) {
+    throw "-WithFunction needs WORKPEG_PK: add it to .env or set it in this terminal."
+}
+if ($WithFunction -and $onWindows) {
+    throw ("-WithFunction does not work on Windows with this workpeg SDK " +
+           "(its os.execve re-launch breaks 'python -c'). Run it from WSL, " +
+           "or run .\dev.ps1 for the page only.")
+}
+if ($WithFunction) {
     workpeg project serve . --fake-cloud
+} else {
+    Write-Host "Serving the page only. Use -WithFunction (outside Windows) to run the function too."
+    workpeg ui serve ui/ --fake-cloud
 }
