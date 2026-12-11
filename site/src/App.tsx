@@ -1,9 +1,12 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
-import { Bookmark, ImageOff, MapPin, SlidersHorizontal, Star } from 'lucide-react'
+import { Bookmark, MapPin, SlidersHorizontal, Star } from 'lucide-react'
 import { BookingDialog } from '@/components/booking-dialog'
 import { DiscoveryMap } from '@/components/discovery-map'
 import { ExperienceDetailSheet } from '@/components/experience-detail-sheet'
+import { LandingPage } from '@/components/landing-page'
 import { ApiError, fetchPlaces } from '@/lib/api'
+import { CategoryTile } from '@/components/category-tile'
+import { linkHandler, navigate, useLocation } from '@/lib/router'
 import { readSavedVisits, writeSavedVisits } from '@/lib/saved-visits'
 import type { BookingRecord, Place } from '@/types/place'
 import './App.css'
@@ -21,7 +24,6 @@ type CategoryFilter = (typeof categories)[number]
 type SortMode = 'top-rated' | 'name'
 type LoadState = 'loading' | 'ready' | 'error'
 type MobileView = 'list' | 'map'
-type ActiveTab = 'discover' | 'saved'
 
 interface NeighborhoodGroup {
   neighborhood: string
@@ -64,25 +66,15 @@ function MobileViewToggle({
 }
 
 function PlacePhoto({ place, className }: { place: Place; className?: string }) {
-  if (!place.photos[0]) {
-    return (
-      <div className="photo-placeholder">
-        <ImageOff aria-hidden="true" size={20} />
-        <span className="sr-only">No photo yet</span>
-      </div>
-    )
-  }
+  if (!place.photos[0]) return <CategoryTile place={place} />
   return (
-    <>
-      <img
-        src={place.photos[0]}
-        alt={`${place.title}. Illustrative photo shared by the host.`}
-        className={className}
-        loading="lazy"
-        referrerPolicy="no-referrer"
-      />
-      <span>Illustrative · host photo</span>
-    </>
+    <img
+      src={place.photos[0]}
+      alt={`${place.title}, photo shared by the host.`}
+      className={className}
+      loading="lazy"
+      referrerPolicy="no-referrer"
+    />
   )
 }
 
@@ -101,7 +93,8 @@ function App() {
   const [selectedId, setSelectedId] = useState<string | null>(null)
   const [hoveredId, setHoveredId] = useState<string | null>(null)
   const [mobileView, setMobileView] = useState<MobileView>('list')
-  const [activeTab, setActiveTab] = useState<ActiveTab>('discover')
+  const { route, params } = useLocation()
+  const requestedPlaceId = route === 'explore' ? params.get('place') : null
   const [detailOpen, setDetailOpen] = useState(false)
   const [bookingOpen, setBookingOpen] = useState(false)
   const [savedVisitState, setSavedVisitState] = useState(readSavedVisits)
@@ -226,44 +219,56 @@ function App() {
     setHoveredId(null)
   }
 
+  // A landing card links to /explore?place=<id>: open that place once places arrive.
+  const [openedRequest, setOpenedRequest] = useState<string | null>(null)
+  if (requestedPlaceId && loadState === 'ready' && openedRequest !== requestedPlaceId) {
+    setOpenedRequest(requestedPlaceId)
+    if (places.some((place) => place.id === requestedPlaceId)) {
+      setSelectedId(requestedPlaceId)
+      setDetailOpen(true)
+    }
+  }
+  useEffect(() => {
+    if (requestedPlaceId && openedRequest === requestedPlaceId) {
+      navigate('/explore', { replace: true })
+    }
+  }, [openedRequest, requestedPlaceId])
+
   const getBookingsForExperience = (experienceId: string) =>
     savedVisitState.data.bookings.filter(
       (booking) => booking.placeId === experienceId,
     )
 
   return (
-    <div className="app-frame">
+    <div className={`app-frame${route === 'landing' ? ' is-landing' : ''}`}>
       <header className="site-header">
-        <a className="site-brand" href="/" aria-label="VibeKGL home">
+        <a className="site-brand" href="/" aria-label="VibeKGL home" onClick={linkHandler('/')}>
           VibeKGL
         </a>
         <span className="site-header-note">Rwanda, through local hosts</span>
         <nav className="site-navigation" aria-label="Main navigation">
-          <button
-            type="button"
-            className={`nav-button${activeTab === 'discover' ? ' is-active' : ''}`}
-            aria-current={activeTab === 'discover' ? 'page' : undefined}
-            onClick={() => {
-              setActiveTab('discover')
-              setDetailOpen(false)
-            }}
+          <a
+            href="/explore"
+            className={`nav-button${route === 'explore' ? ' is-active' : ''}`}
+            aria-current={route === 'explore' ? 'page' : undefined}
+            onClick={linkHandler('/explore')}
           >
             Explore
-          </button>
-          <button
-            type="button"
-            className={`nav-button${activeTab === 'saved' ? ' is-active' : ''}`}
-            aria-current={activeTab === 'saved' ? 'page' : undefined}
-            onClick={() => {
-              setActiveTab('saved')
+          </a>
+          <a
+            href="/saved"
+            className={`nav-button${route === 'saved' ? ' is-active' : ''}`}
+            aria-current={route === 'saved' ? 'page' : undefined}
+            onClick={(event) => {
               setDetailOpen(false)
+              linkHandler('/saved')(event)
             }}
           >
             Saved visits
             {savedExperiences.length > 0 && (
               <span className="saved-count">{savedExperiences.length}</span>
             )}
-          </button>
+          </a>
         </nav>
       </header>
 
@@ -273,7 +278,9 @@ function App() {
         </p>
       )}
 
-      {activeTab === 'discover' ? (
+      {route === 'landing' ? (
+        <LandingPage places={places} loadState={loadState} />
+      ) : route === 'explore' ? (
         <main className="discovery-layout">
           <section
             className={`discovery-panel${mobileView === 'map' ? ' is-mobile-hidden' : ''}`}
@@ -321,13 +328,6 @@ function App() {
                   <option value="name">Name · A to Z</option>
                 </select>
               </div>
-            </div>
-
-            <div className="list-disclosure">
-              <span>
-                Places published by local hosts. Pins show public meeting points, not
-                host addresses; photos are illustrative.
-              </span>
             </div>
 
             <div className="experience-list" aria-live="polite">
@@ -457,7 +457,10 @@ function App() {
             />
             <div className="map-overlay-label">
               <MapPin aria-hidden="true" size={15} />
-              <span>{visibleExperiences.length} places in view</span>
+              <span>
+                {visibleExperiences.length}{' '}
+                {visibleExperiences.length === 1 ? 'place' : 'places'} in view
+              </span>
             </div>
             <DiscoveryMap
               experiences={visibleExperiences}
@@ -483,9 +486,9 @@ function App() {
               <Bookmark aria-hidden="true" size={23} />
               <h2>Start a short list for your trip.</h2>
               <p>Save a place or send a booking request to keep it here.</p>
-              <button type="button" className="saved-empty-link" onClick={() => setActiveTab('discover')}>
+              <a href="/explore" className="saved-empty-link" onClick={linkHandler('/explore')}>
                 Explore experiences
-              </button>
+              </a>
             </div>
           ) : (
             <div className="saved-visit-list">

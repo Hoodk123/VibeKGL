@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import mapboxgl from 'mapbox-gl'
+import { apiCategories, categoryIcons } from '@/lib/category-icons'
 import type { Place } from '@/types/place'
 import 'mapbox-gl/dist/mapbox-gl.css'
 
@@ -29,6 +30,8 @@ export function DiscoveryMap({
   const containerRef = useRef<HTMLDivElement>(null)
   const mapRef = useRef<mapboxgl.Map | null>(null)
   const markersRef = useRef<mapboxgl.Marker[]>([])
+  // Markers are plain DOM, so each pin clones its category icon from these React-rendered SVGs.
+  const iconTemplatesRef = useRef<HTMLDivElement>(null)
   const [mapReady, setMapReady] = useState(false)
   const [mapError, setMapError] = useState(MAPBOX_TOKEN === '')
   const [mapRetryCount, setMapRetryCount] = useState(0)
@@ -186,10 +189,14 @@ export function DiscoveryMap({
         markerButton.setAttribute('aria-pressed', String(experience.id === selectedId))
         markerButton.title = experience.title
 
-        const initial = document.createElement('span')
-        initial.setAttribute('aria-hidden', 'true')
-        initial.textContent = experience.apiCategory.slice(0, 1)
-        markerButton.append(initial)
+        const shape = document.createElement('span')
+        shape.className = 'map-pin-shape'
+        shape.setAttribute('aria-hidden', 'true')
+        const template = iconTemplatesRef.current?.querySelector(
+          `[data-category="${experience.apiCategory}"] svg`,
+        )
+        if (template) shape.append(template.cloneNode(true))
+        markerButton.append(shape)
 
         markerButton.addEventListener('click', () => {
           map.flyTo({
@@ -221,6 +228,16 @@ export function DiscoveryMap({
   return (
     <div className="map-region" aria-label="Map of places">
       <div className="map-canvas" ref={containerRef} />
+      <div ref={iconTemplatesRef} hidden>
+        {apiCategories.map((category) => {
+          const Icon = categoryIcons[category]
+          return (
+            <span key={category} data-category={category}>
+              <Icon size={15} strokeWidth={2.25} />
+            </span>
+          )
+        })}
+      </div>
       {mapError && (
         <div className="map-error" role="status">
           <p>
@@ -243,11 +260,15 @@ export function DiscoveryMap({
         </div>
       )}
       <ul className="map-legend" aria-label="Pin colors by category">
-        <li className="is-food">Food</li>
-        <li className="is-artisan">Artisan</li>
-        <li className="is-culture">Culture</li>
-        <li className="is-nature">Nature</li>
-        <li className="is-guide">Guide</li>
+        {apiCategories.map((category) => {
+          const Icon = categoryIcons[category]
+          return (
+            <li key={category} className={`is-${category.toLowerCase()}`}>
+              <Icon aria-hidden="true" size={12} strokeWidth={2.25} />
+              {category}
+            </li>
+          )
+        })}
       </ul>
       <p className="map-location-note">
         Pins show public meeting points · not host addresses
