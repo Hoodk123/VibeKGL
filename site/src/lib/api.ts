@@ -3,11 +3,13 @@ import type { ApiCategory, ApiPlace, Place, PlaceCategory } from '@/types/place'
 const API_URL = (import.meta.env.VITE_API_URL ?? '').replace(/\/+$/, '')
 
 export const categoryLabels: Record<ApiCategory, PlaceCategory> = {
-  Food: 'Local Homes & Food',
+  Food: 'Food & Restaurants',
   Artisan: 'Artisans',
   Culture: 'Culture',
   Nature: 'Nature & Hikes',
   Guide: 'Local Guides',
+  Supermarket: 'Supermarkets',
+  Market: 'Local Markets',
 }
 
 /** An error the API explained: `title` comes from its RFC 9457 problem body. */

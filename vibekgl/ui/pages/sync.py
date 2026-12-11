@@ -100,7 +100,8 @@ class SyncPage(App):
                 rows = await workpeg.get_rows(table, limit=WINDOW)
                 cats = {"food": "Food", "artisan": "Artisan",
                         "culture": "Culture", "nature": "Nature",
-                        "guide": "Guide"}
+                        "guide": "Guide", "supermarket": "Supermarket",
+                        "market": "Market"}
                 out = []
                 skipped = 0
                 for r in rows:

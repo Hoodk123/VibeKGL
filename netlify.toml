@@ -5,6 +5,17 @@
 
 [build.environment]
   NODE_VERSION = "20"
+  # The site calls its own origin; the proxy rule below forwards to the Render API.
+  VITE_API_URL = "/api/v1"
+
+# Proxy the API through Netlify. Browsers then only talk to this site, so the
+# API works on networks that cannot resolve *.onrender.com, and needs no CORS.
+# Must stay above the SPA fallback.
+[[redirects]]
+  from = "/api/*"
+  to = "https://vibekgl-api.onrender.com/api/:splat"
+  status = 200
+  force = true
 
 # The site has client-side routes (/explore, ...): send every path to the app.
 [[redirects]]

@@ -19,7 +19,10 @@ from . import security, store
 
 app = FastAPI(title="VibeKGL API", docs_url=None, redoc_url=None)
 
-CATEGORIES = {"Food", "Artisan", "Culture", "Nature", "Guide"}
+# Stored inside each place's JSON, so there is no DB enum or CHECK to migrate:
+# adding a name here keeps every existing place valid. "Food" covers
+# restaurants and cafés too; it keeps its name so published places still match.
+CATEGORIES = {"Food", "Artisan", "Culture", "Nature", "Guide", "Supermarket", "Market"}
 MAX_BODY = 256 * 1024
 
 

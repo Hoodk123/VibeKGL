@@ -208,6 +208,10 @@ class CategoryTag(Component):
             return Tag("Nature", tone="success")
         elif self.category == "guide":
             return Tag("Guide", tone="info")
+        elif self.category == "supermarket":
+            return Tag("Supermarket", tone="pink")
+        elif self.category == "market":
+            return Tag("Market", tone="rose")
         else:
             return Tag("No category", tone="neutral")
 

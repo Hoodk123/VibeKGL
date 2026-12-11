@@ -70,3 +70,17 @@ def test_honeypot_and_auth():
 def test_cors_refuses_other_origins():
     r = c.options("/api/v1/peg/places", headers={"Origin": "https://evil.example"})
     assert r.status_code == 403
+
+
+def test_business_categories():
+    r = c.post("/api/v1/auth/dev-sign-in", json={"code": "letmein", "business": "biz2"}, headers=PEG)
+    h = {"Authorization": "Bearer " + r.json()["token"], **PEG}
+    shop = {**PLACE, "id": "shop", "name": "Corner Supermarket", "category": "Supermarket"}
+    market = {**PLACE, "id": "market", "name": "Kimironko Stall", "category": "Market"}
+    food = {**PLACE, "id": "cafe", "name": "Old Food Place", "category": "Food"}
+    r = c.put("/api/v1/peg/places", json={"places": [shop, market, food]}, headers=h)
+    assert r.json() == {"published": 3}
+    cats = {p["id"]: p["category"] for p in c.get("/api/v1/public/places", headers=SITE).json()["places"]}
+    assert cats["shop"] == "Supermarket" and cats["market"] == "Market" and cats["cafe"] == "Food"
+    bad = {**PLACE, "id": "nope", "category": "Restaurant"}
+    assert c.put("/api/v1/peg/places", json={"places": [bad]}, headers=h).status_code == 422
