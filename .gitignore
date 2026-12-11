@@ -29,3 +29,5 @@ vibekgl/ui/public/mapbox.json
 .env
 .env.*
 !.env.example
+server/.env
+*.sqlite3
