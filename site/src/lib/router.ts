@@ -1,0 +1,66 @@
+import { useSyncExternalStore, type MouseEvent } from 'react'
+
+/** A tiny History API router: the site has three pages, so no router library. */
+export type Route = 'landing' | 'explore' | 'saved'
+
+const NAVIGATE_EVENT = 'vibekgl:navigate'
+
+function subscribe(callback: () => void) {
+  window.addEventListener('popstate', callback)
+  window.addEventListener(NAVIGATE_EVENT, callback)
+  return () => {
+    window.removeEventListener('popstate', callback)
+    window.removeEventListener(NAVIGATE_EVENT, callback)
+  }
+}
+
+function getLocationKey() {
+  return `${window.location.pathname}${window.location.search}`
+}
+
+export function routeFromPath(pathname: string): Route {
+  const path = pathname.replace(/\/+$/, '')
+  if (path === '/explore') return 'explore'
+  if (path === '/saved') return 'saved'
+  return 'landing'
+}
+
+/** The current path and query, re-rendering on navigation. */
+export function useLocation() {
+  const key = useSyncExternalStore(subscribe, getLocationKey, getLocationKey)
+  const url = new URL(key, window.location.origin)
+  return { route: routeFromPath(url.pathname), params: url.searchParams }
+}
+
+export function navigate(to: string, { replace = false } = {}) {
+  if (to === getLocationKey()) return
+  if (replace) {
+    window.history.replaceState(null, '', to)
+  } else {
+    window.history.pushState(null, '', to)
+    window.scrollTo(0, 0)
+  }
+  window.dispatchEvent(new Event(NAVIGATE_EVENT))
+}
+
+/** Let an <a href> navigate in place, but keep new-tab and modified clicks native. */
+export function linkHandler(to: string) {
+  return (event: MouseEvent<HTMLAnchorElement>) => {
+    if (
+      event.defaultPrevented ||
+      event.button !== 0 ||
+      event.metaKey ||
+      event.ctrlKey ||
+      event.shiftKey ||
+      event.altKey
+    ) {
+      return
+    }
+    event.preventDefault()
+    navigate(to)
+  }
+}
+
+export function explorePath(placeId?: string) {
+  return placeId ? `/explore?place=${encodeURIComponent(placeId)}` : '/explore'
+}

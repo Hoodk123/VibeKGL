@@ -1,4 +1,5 @@
-import { Bookmark, CalendarDays, ExternalLink, ImageOff, Languages, MapPin, Star } from 'lucide-react'
+import { Bookmark, CalendarDays, ExternalLink, Languages, MapPin, Star } from 'lucide-react'
+import { CategoryTile } from '@/components/category-tile'
 import { Button } from '@/components/ui/button'
 import {
   Sheet,
@@ -55,19 +56,13 @@ export function ExperienceDetailSheet({
 
             <div className="detail-photo-wrap">
               {experience.photos[0] ? (
-                <>
-                  <img
-                    src={experience.photos[0]}
-                    alt={`${experience.title}. Illustrative photo shared by the host.`}
-                    referrerPolicy="no-referrer"
-                  />
-                  <span>Illustrative · shared by the host</span>
-                </>
+                <img
+                  src={experience.photos[0]}
+                  alt={`${experience.title}, photo shared by the host.`}
+                  referrerPolicy="no-referrer"
+                />
               ) : (
-                <div className="photo-placeholder">
-                  <ImageOff aria-hidden="true" size={22} />
-                  <span className="sr-only">No photo yet</span>
-                </div>
+                <CategoryTile place={experience} size={28} />
               )}
             </div>
 

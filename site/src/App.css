@@ -259,19 +259,6 @@
   width: 100%;
 }
 
-.experience-photo-wrap > span {
-  background: #ffffffed;
-  bottom: 0.25rem;
-  color: #57534e;
-  font-size: 0.75rem;
-  line-height: 1.15;
-  left: 0.25rem;
-  max-width: calc(100% - 0.5rem);
-  overflow-wrap: anywhere;
-  padding: 0.18rem 0.28rem;
-  position: absolute;
-}
-
 .experience-card-copy {
   align-content: center;
   display: grid;
@@ -420,37 +407,48 @@
 }
 
 .map-category-pin {
+  /* Mapbox positions this element with transform, so it never rotates or scales itself. */
   --pin: #57534e;
+  background: transparent;
+  border: 0;
+  cursor: pointer;
+  height: 2rem;
+  padding: 0;
+  width: 2rem;
+}
+
+.map-pin-shape {
   align-items: center;
   background: var(--pin);
   border: 2px solid #fff;
   border-radius: 999px 999px 999px 0.2rem;
   box-shadow: 0 1px 3px #1c19174d;
+  box-sizing: border-box;
   color: #fff;
-  cursor: pointer;
   display: flex;
-  font-size: 0.75rem;
-  font-weight: 700;
-  height: 2rem;
+  height: 100%;
   justify-content: center;
   rotate: -45deg;
   transition: scale 160ms ease-out;
-  width: 2rem;
+  width: 100%;
 }
 
-.map-category-pin > span {
+.map-pin-shape > svg {
   rotate: 45deg;
 }
 
-.map-category-pin:hover {
+.map-category-pin:hover .map-pin-shape {
   scale: 1.08;
 }
 
 .map-category-pin.is-active {
+  z-index: 2;
+}
+
+.map-category-pin.is-active .map-pin-shape {
   border-color: #1c1917;
   box-shadow: 0 0 0 3px #fff, 0 2px 8px #1c191766;
   scale: 1.18;
-  z-index: 2;
 }
 
 .is-food { --pin: #c2410c; }
@@ -485,16 +483,13 @@
   gap: 0.3rem;
 }
 
-.map-legend li::before {
-  background: var(--pin);
-  border-radius: 999px;
-  content: '';
-  height: 0.6rem;
-  width: 0.6rem;
+.map-legend li svg {
+  color: var(--pin);
+  flex: none;
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .map-category-pin {
+  .map-pin-shape {
     transition: none;
   }
 }
@@ -932,19 +927,6 @@
   width: 100%;
 }
 
-.saved-photo-wrap span {
-  background: #ffffffed;
-  bottom: 0.25rem;
-  color: #57534e;
-  font-size: 0.7rem;
-  left: 0.25rem;
-  line-height: 1.15;
-  max-width: calc(100% - 0.5rem);
-  overflow-wrap: anywhere;
-  padding: 0.18rem 0.28rem;
-  position: absolute;
-}
-
 .saved-neighborhood {
   color: #36734a;
   font-size: 0.73rem;
@@ -1109,15 +1091,6 @@
   width: 100%;
 }
 
-.detail-photo-wrap > span {
-  background: #ffffffed;
-  bottom: 0.5rem;
-  color: #57534e;
-  font-size: 0.72rem;
-  left: 0.5rem;
-  padding: 0.25rem 0.4rem;
-  position: absolute;
-}
 
 .detail-content {
   padding: 1.15rem 1.5rem 1.5rem;
@@ -1728,12 +1701,22 @@ textarea {
   padding: 0.4rem 0.75rem;
 }
 
-.photo-placeholder {
+.category-tile {
   align-items: center;
-  background: #f1eee8;
-  color: #706b64;
+  background: color-mix(in srgb, var(--pin, #57534e) 9%, #f1eee8);
+  color: var(--pin, #57534e);
   display: flex;
+  flex-direction: column;
+  gap: 0.35rem;
   height: 100%;
   justify-content: center;
+  padding: 0.4rem;
+  text-align: center;
   width: 100%;
+}
+
+.category-tile-note {
+  color: #57534e;
+  font-size: 0.7rem;
+  line-height: 1.2;
 }

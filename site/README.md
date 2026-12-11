@@ -29,8 +29,12 @@ npm run dev
 ```
 
 The API must list this site's origin (for example `http://localhost:5173`) in
-`VIBEKGL_SITE_ORIGINS`. Photos come from links hosts publish and are labelled
-illustrative; pins are public meeting points, not host addresses.
+`VIBEKGL_SITE_ORIGINS`. Photos come from links hosts publish; a place without
+one shows its category icon. Pins are public meeting points, not host addresses.
+
+Pages: `/` is the landing story, `/explore` the map and list, `/saved` saved
+visits. A static host must serve `index.html` for those paths (SPA fallback).
+Optionally set `VITE_HOST_URL` to change where the "For hosts" links point.
 
 Quality checks:
 
