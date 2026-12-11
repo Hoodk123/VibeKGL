@@ -21,6 +21,7 @@ from pages.places import PlacesPage
 from pages.place import PlacePage
 from pages.not_found import NotFoundPage
 from pages.map import MapPage
+from pages.sync import SyncPage
 
 
 class Landing(App):
@@ -83,6 +84,7 @@ class Main(Router):
             Route("/bookings/[booking_id]", BookingPage),
             Route("/places", PlacesPage),
             Route("/places/[place_id]", PlacePage),
+            Route("/sync", SyncPage),
         ]),
     ]
     not_found = NotFoundPage

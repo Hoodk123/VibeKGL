@@ -31,6 +31,7 @@ class PlacesPage(App):
     profile = State({})        # the old profile row, while it can be imported
     can_import = State(False)
     importing = State(False)
+    upgraded = State(False)    # columns and permission checked this mount
 
     async def on_mount(self):
         store.page_title = "Places"
@@ -50,6 +51,37 @@ class PlacesPage(App):
             self.table = ""
         self.ready = self.table != ""
         self.needs_setup = not self.ready
+        if self.ready and not self.upgraded:
+            self.upgraded = True
+            await self.upgrade_table()
+
+    async def upgrade_table(self):
+        """Tables made before the public photo links get those columns, and
+        the permission moves to 760 (staff read and write, guests nothing).
+        Only the owner may change a permission; others skip that part."""
+        try:
+            t = await workpeg.get_table(self.table)
+            cols = t.get("columns", []) or []
+            if not any(c for c in cols if c.get("id", "") == "photo_link_1"):
+                new_cols = [c for c in cols]
+                new_cols.append({"id": "photo_link_1",
+                                 "name": "Public photo link 1",
+                                 "type": "text", "position": 15000})
+                new_cols.append({"id": "photo_link_2",
+                                 "name": "Public photo link 2",
+                                 "type": "text", "position": 16000})
+                new_cols.append({"id": "photo_link_3",
+                                 "name": "Public photo link 3",
+                                 "type": "text", "position": 17000})
+                await workpeg.update_table(self.table, {"columns": new_cols})
+            if f"{t.get('permission', '')}" != "760":
+                try:
+                    await workpeg.update_table(self.table,
+                                               {"permission": "760"})
+                except Exception as e:
+                    self.upgraded = True   # not the owner: leave it as is
+        except Exception as e:
+            toast(e.message, kind="warning")
 
     async def load(self):
         try:
@@ -117,8 +149,8 @@ class PlacesPage(App):
                 "name": "Places",
                 "namespace": TABLE_NAMESPACE,
                 # 7 owner: read, write, share. 6 staff: read and write.
-                # 4 everyone on the business, guests included: read only.
-                "permission": "764",
+                # 0 guests: nothing.
+                "permission": "760",
                 "columns": [
                     {"id": "business_name", "name": "Name", "type": "text",
                      "position": 1000, "required": True},
@@ -156,6 +188,12 @@ class PlacesPage(App):
                      "position": 13000},
                     {"id": "active", "name": "Active", "type": "boolean",
                      "position": 14000},
+                    {"id": "photo_link_1", "name": "Public photo link 1",
+                     "type": "text", "position": 15000},
+                    {"id": "photo_link_2", "name": "Public photo link 2",
+                     "type": "text", "position": 16000},
+                    {"id": "photo_link_3", "name": "Public photo link 3",
+                     "type": "text", "position": 17000},
                 ],
             })
             self.table = made["uuid"]

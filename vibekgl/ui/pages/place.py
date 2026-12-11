@@ -60,6 +60,12 @@ class PlacePage(App):
     photo_1 = State("")
     photo_2 = State("")
     photo_3 = State("")
+    photo_link_1 = State("")   # optional public https links, per photo slot
+    photo_link_2 = State("")
+    photo_link_3 = State("")
+    link_bad_1 = State(False)
+    link_bad_2 = State(False)
+    link_bad_3 = State(False)
 
     async def on_mount(self):
         # route.* is a live read of the URL: capture it before any await.
@@ -110,6 +116,12 @@ class PlacePage(App):
         self.photo_1 = d.get("photo_1", "") or ""
         self.photo_2 = d.get("photo_2", "") or ""
         self.photo_3 = d.get("photo_3", "") or ""
+        self.photo_link_1 = d.get("photo_link_1", "") or ""
+        self.photo_link_2 = d.get("photo_link_2", "") or ""
+        self.photo_link_3 = d.get("photo_link_3", "") or ""
+        self.link_bad_1 = self.bad_link(self.photo_link_1)
+        self.link_bad_2 = self.bad_link(self.photo_link_2)
+        self.link_bad_3 = self.bad_link(self.photo_link_3)
         self.active = d.get("active", True) != False
         self.mini_center()
         if self.business_name != "":
@@ -257,6 +269,25 @@ class PlacePage(App):
     def set_momo_pay_code(self, value):
         self.momo_pay_code = value
 
+    def bad_link(self, value):
+        """A public photo link is optional; when given it must be https."""
+        v = value.strip()
+        if v == "":
+            return False
+        return v[:8].lower() != "https://" or len(v) < 12 or " " in v
+
+    def set_photo_link_1(self, value):
+        self.photo_link_1 = value
+        self.link_bad_1 = self.bad_link(value)
+
+    def set_photo_link_2(self, value):
+        self.photo_link_2 = value
+        self.link_bad_2 = self.bad_link(value)
+
+    def set_photo_link_3(self, value):
+        self.photo_link_3 = value
+        self.link_bad_3 = self.bad_link(value)
+
     def set_languages(self, value):
         self.languages = value
 
@@ -306,6 +337,10 @@ class PlacePage(App):
         if self.business_name.strip() == "":
             toast("Give the place a name first", kind="warning")
             return
+        if self.link_bad_1 or self.link_bad_2 or self.link_bad_3:
+            toast("A public photo link must start with https://",
+                  kind="warning")
+            return
         self.saving = True
         data = {}
         if self.has_row:
@@ -327,6 +362,9 @@ class PlacePage(App):
         data["photo_1"] = self.photo_1 if self.photo_1 != "" else None
         data["photo_2"] = self.photo_2 if self.photo_2 != "" else None
         data["photo_3"] = self.photo_3 if self.photo_3 != "" else None
+        data["photo_link_1"] = self.photo_link_1.strip()
+        data["photo_link_2"] = self.photo_link_2.strip()
+        data["photo_link_3"] = self.photo_link_3.strip()
         data["active"] = self.active
         try:
             if self.is_new:
@@ -528,9 +566,15 @@ class PlacePage(App):
                     Text("Up to three pictures, 5 MB each. The first is "
                          "the cover.", variant="muted"),
                     Wrap(
-                        self.photo_slot_1(),
-                        self.photo_slot_2(),
-                        self.photo_slot_3(),
+                        Container(Column(self.photo_slot_1(),
+                                         self.link_field_1(), gap=8),
+                                  width=200),
+                        Container(Column(self.photo_slot_2(),
+                                         self.link_field_2(), gap=8),
+                                  width=200),
+                        Container(Column(self.photo_slot_3(),
+                                         self.link_field_3(), gap=8),
+                                  width=200),
                         spacing=16,
                     ),
                     gap=16,
@@ -633,6 +677,51 @@ class PlacePage(App):
                            height=150),
                 width=200,
             )
+
+    def link_field_1(self):
+        if self.link_bad_1:
+            return Input(TextInput(value=self.photo_link_1,
+                                   on_change=self.set_photo_link_1,
+                                   type="url", placeholder="https://..."),
+                         label="Public photo link",
+                         message="Use a full https:// link.",
+                         status="error")
+        else:
+            return Input(TextInput(value=self.photo_link_1,
+                                   on_change=self.set_photo_link_1,
+                                   type="url", placeholder="https://..."),
+                         label="Public photo link",
+                         hint="Shown on the public tourist site")
+
+    def link_field_2(self):
+        if self.link_bad_2:
+            return Input(TextInput(value=self.photo_link_2,
+                                   on_change=self.set_photo_link_2,
+                                   type="url", placeholder="https://..."),
+                         label="Public photo link",
+                         message="Use a full https:// link.",
+                         status="error")
+        else:
+            return Input(TextInput(value=self.photo_link_2,
+                                   on_change=self.set_photo_link_2,
+                                   type="url", placeholder="https://..."),
+                         label="Public photo link",
+                         hint="Shown on the public tourist site")
+
+    def link_field_3(self):
+        if self.link_bad_3:
+            return Input(TextInput(value=self.photo_link_3,
+                                   on_change=self.set_photo_link_3,
+                                   type="url", placeholder="https://..."),
+                         label="Public photo link",
+                         message="Use a full https:// link.",
+                         status="error")
+        else:
+            return Input(TextInput(value=self.photo_link_3,
+                                   on_change=self.set_photo_link_3,
+                                   type="url", placeholder="https://..."),
+                         label="Public photo link",
+                         hint="Shown on the public tourist site")
 
     def preview(self):
         return Column(

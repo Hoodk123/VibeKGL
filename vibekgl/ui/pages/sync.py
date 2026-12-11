@@ -1,0 +1,382 @@
+"""Public site: push active places to the VibeKGL API and pull the booking
+requests tourists sent there into this business's tables. The server never
+reads Workpeg tables; this page is the only bridge. The API token is kept in
+State only, so it is gone when the page or the business changes."""
+from workpeg.ui import (
+    App, State, Padding, Column, Row, Wrap, Container, Spacer, Text, Button,
+    Icon, Input, TextInput, http, route, set_title, store, toast, workpeg,
+)
+
+from components import PageHeader
+
+API = "http://localhost:8000/api/v1"   # not a secret; changed at deploy
+PLACES = "places"
+BOOKINGS = "bookings"
+TOURISTS = "tourists"
+WINDOW = 500
+
+
+class SyncPage(App):
+    business = State("")
+    code = State("")
+    token = State("")          # never persisted: State only
+    expired = State(False)     # the API said 401: sign in again
+    busy = State("")           # "connect", "publish", "collect" or ""
+    error = State("")
+    last = State("")           # "publish" or "collect": which result to show
+    published = State(0)
+    skipped = State(0)
+    collected = State(0)
+    written = State(0)
+    already = State(0)
+    tourists_added = State(0)
+    acknowledged = State(0)
+
+    async def on_mount(self):
+        self.business = route.business_id
+        store.page_title = "Public site"
+        set_title("Public site")
+
+    def set_code(self, value):
+        self.code = value
+
+    def lost_token(self, e):
+        """True when the API refused the token; the page then asks again."""
+        if e.status == 401:
+            self.token = ""
+            self.expired = True
+            self.error = "Your session with the public site ended."
+            return True
+        return False
+
+    async def connect(self):
+        business = route.business_id   # capture before the first await
+        if self.busy != "" or self.code.strip() == "":
+            return
+        self.busy = "connect"
+        self.error = ""
+        try:
+            got = await http.post(API + "/auth/dev-sign-in",
+                                  {"code": self.code.strip(),
+                                   "business": business})
+            self.token = got.get("token", "") or ""
+            self.expired = False
+            self.code = ""
+            if self.token == "":
+                self.error = "The public site gave no session. Try again."
+            else:
+                toast("Connected to the public site", kind="success")
+        except Exception as e:
+            if e.status == 401:
+                self.error = "That code was not accepted."
+            elif e.status == 429:
+                self.error = "Too many attempts. Wait a minute, then try again."
+            elif e.status == 0:
+                self.error = "The public site did not answer. Is it running?"
+            else:
+                self.error = e.message
+        self.busy = ""
+
+    def disconnect(self):
+        self.token = ""
+        self.expired = False
+        self.error = ""
+
+    async def find(self, namespace):
+        tables = await workpeg.get_tables(namespace)
+        return tables[0]["uuid"] if len(tables) > 0 else ""
+
+    async def publish(self):
+        if self.busy != "" or self.token == "":
+            return
+        self.busy = "publish"
+        self.error = ""
+        try:
+            table = await self.find(PLACES)
+            if table == "":
+                self.error = ("Places is not set up here, or you do not have "
+                              "access.")
+            else:
+                rows = await workpeg.get_rows(table, limit=WINDOW)
+                cats = {"food": "Food", "artisan": "Artisan",
+                        "culture": "Culture", "nature": "Nature",
+                        "guide": "Guide"}
+                out = []
+                skipped = 0
+                for r in rows:
+                    d = r["data"]
+                    if d.get("active", True) == False:
+                        continue
+                    name = (d.get("business_name", "") or "").strip()
+                    cat = cats.get(d.get("category", "") or "", "")
+                    lat = d.get("latitude", None)
+                    lng = d.get("longitude", None)
+                    if (name == "" or cat == "" or lat is None
+                            or lng is None or lat < -3 or lat > -1
+                            or lng < 28.8 or lng > 31):
+                        skipped += 1       # the server would refuse it
+                        continue
+                    photos = []
+                    for key in ["photo_link_1", "photo_link_2",
+                                "photo_link_3"]:
+                        link = (d.get(key, "") or "").strip()
+                        if link != "" and link[:8].lower() == "https://":
+                            photos.append(link)
+                    out.append({
+                        "id": f"{r['id']}",
+                        "name": name[:120],
+                        "tagline": (d.get("tagline", "") or "")[:200],
+                        "description": (d.get("description", "")
+                                        or "")[:2000],
+                        "category": cat,
+                        "neighborhood": (d.get("neighborhood", "")
+                                         or "")[:80],
+                        "latitude": lat,
+                        "longitude": lng,
+                        "meeting_point": (d.get("meeting_point", "")
+                                          or "")[:160],
+                        "languages": (d.get("languages", "") or "")[:120],
+                        "momo_pay_code": (d.get("momo_pay_code", "")
+                                          or "")[:20],
+                        "photos": photos,
+                    })
+                got = await http.put(API + "/peg/places", {"places": out},
+                                     auth=self.token)
+                self.published = got.get("published", len(out))
+                self.skipped = skipped
+                self.last = "publish"
+                toast(f"Published {self.published} places", kind="success")
+        except Exception as e:
+            if not self.lost_token(e):
+                self.error = e.message
+        self.busy = ""
+
+    async def collect(self):
+        if self.busy != "" or self.token == "":
+            return
+        self.busy = "collect"
+        self.error = ""
+        try:
+            bookings_table = await self.find(BOOKINGS)
+            tourists_table = await self.find(TOURISTS)
+            if bookings_table == "":
+                self.error = ("Bookings is not set up here, or you do not "
+                              "have access.")
+            else:
+                got = await http.get(API + "/peg/bookings", auth=self.token)
+                incoming = got.get("bookings", []) or []
+                done_ids = []
+                written = 0
+                already = 0
+                added = 0
+                for b in incoming:
+                    bid = f"{b.get('id', '')}"
+                    if bid == "":
+                        continue
+                    mark = f"web:{bid}"
+                    # Re-read before each write: another sync may have
+                    # written this booking a moment ago.
+                    rows = await workpeg.get_rows(bookings_table,
+                                                  limit=WINDOW)
+                    if any(r for r in rows
+                           if mark in (r["data"].get("notes", "") or "")):
+                        already += 1
+                        done_ids.append(bid)
+                        continue
+                    email = (b.get("email", "") or "").strip()
+                    phone = (b.get("phone", "") or "").strip()
+                    contact = " ".join([x for x in [email, phone] if x != ""])
+                    extra = (b.get("notes", "") or "").strip()
+                    notes = f"{mark} From the public site. {contact}"
+                    if extra != "":
+                        notes = f"{notes}. {extra}"
+                    top = rows[0]["position"] if len(rows) > 0 else 0
+                    await workpeg.add_row(bookings_table, {
+                        "data": {
+                            "tourist_name": b.get("tourist_name", "")
+                            or "Tourist",
+                            "experience": b.get("experience", "") or "",
+                            "visit_date": f"{b.get('visit_date', '')}T09:00",
+                            "guests": b.get("guests", 1) or 1,
+                            "amount": 0,
+                            "currency": "RWF",
+                            "status": "reserved",
+                            "paid": False,
+                            "refund_due": False,
+                            "notes": notes,
+                        },
+                        "position": top + 1000,
+                    })
+                    written += 1
+                    done_ids.append(bid)
+                    if tourists_table != "":
+                        added += await self.add_tourist(tourists_table, b,
+                                                        email, phone, mark)
+                acked = 0
+                if len(done_ids) > 0:
+                    ack = await http.post(API + "/peg/bookings/ack",
+                                          {"ids": done_ids},
+                                          auth=self.token)
+                    acked = ack.get("acknowledged", len(done_ids))
+                self.collected = len(incoming)
+                self.written = written
+                self.already = already
+                self.tourists_added = added
+                self.acknowledged = acked
+                self.last = "collect"
+                toast(f"{written} new bookings", kind="success")
+        except Exception as e:
+            if not self.lost_token(e):
+                self.error = e.message
+        self.busy = ""
+
+    async def add_tourist(self, table, b, email, phone, mark):
+        """Adds the tourist unless a row has the same email or phone.
+        Returns 1 when added, 0 otherwise; a failure here does not stop
+        the booking, which is already written."""
+        try:
+            rows = await workpeg.get_rows(table, limit=WINDOW)
+            low = email.lower()
+            same = any(r for r in rows
+                       if (low != "" and (r["data"].get("email", "")
+                                          or "").strip().lower() == low)
+                       or (phone != "" and (r["data"].get("phone", "")
+                                            or "").strip() == phone))
+            if same:
+                return 0
+            country = (b.get("country", "") or "").strip()
+            note = f"From the public site, {mark}"
+            code = ""
+            if len(country) == 2:
+                code = country.upper()
+            elif country != "":
+                note = f"{note}. Country: {country}"
+            top = rows[0]["position"] if len(rows) > 0 else 0
+            await workpeg.add_row(table, {
+                "data": {"name": b.get("tourist_name", "") or "Tourist",
+                         "email": email, "phone": phone, "country": code,
+                         "language": "", "notes": note},
+                "position": top + 1000,
+            })
+            return 1
+        except Exception as e:
+            toast(e.message, kind="warning")
+            return 0
+
+    def build(self):
+        return Padding(
+            Column(
+                PageHeader(
+                    "Public site",
+                    "Publish your places to tourists and collect the "
+                    "bookings they send.",
+                    Spacer(),
+                ),
+                Text(self.error, tone="danger", visible=self.error != ""),
+                self.body(),
+                gap=24,
+            ),
+            all=24,
+        )
+
+    def body(self):
+        if self.token == "":
+            return self.connect_card()
+        else:
+            return Column(self.actions_card(), self.result_card(), gap=24)
+
+    def connect_card(self):
+        return Container(
+            Column(
+                Text("Sign in again" if self.expired else "Connect",
+                     variant="heading"),
+                Text("Enter the development code for the VibeKGL API. "
+                     "The session lasts until you leave this page.",
+                     variant="muted"),
+                Input(TextInput(value=self.code, on_change=self.set_code,
+                                on_submit=self.connect, type="password"),
+                      label="Dev code"),
+                Row(self.connect_button()),
+                gap=16,
+            ),
+            variant="card", padding=24,
+        )
+
+    def connect_button(self):
+        if self.busy == "connect":
+            return Button("Connecting...", disabled=True)
+        elif self.expired:
+            return Button("Sign in again", icon="login",
+                          on_click=self.connect)
+        else:
+            return Button("Connect", icon="plug-connected",
+                          on_click=self.connect)
+
+    def actions_card(self):
+        return Container(
+            Column(
+                Row(
+                    Icon("circle-check", size=16),
+                    Text("Connected to the public site", weight="medium"),
+                    Spacer(),
+                    Button("Disconnect", variant="link-gray", size="sm",
+                           on_click=self.disconnect),
+                    gap=8, align="center",
+                ),
+                Text("Publishing replaces the public copy with your active "
+                     "places. Collecting writes new requests into Bookings "
+                     "and Tourists.", variant="muted"),
+                Wrap(self.publish_button(), self.collect_button(),
+                     spacing=12),
+                gap=16,
+            ),
+            variant="card", padding=24,
+        )
+
+    def publish_button(self):
+        if self.busy == "publish":
+            return Button("Publishing...", disabled=True)
+        else:
+            return Button("Publish places", icon="world-upload",
+                          disabled=self.busy != "",
+                          on_click=self.publish)
+
+    def collect_button(self):
+        if self.busy == "collect":
+            return Button("Collecting...", disabled=True,
+                          variant="outline-gray")
+        else:
+            return Button("Collect bookings", icon="download",
+                          variant="outline-gray",
+                          disabled=self.busy != "",
+                          on_click=self.collect)
+
+    def result_card(self):
+        if self.last == "publish":
+            return Container(
+                Column(
+                    Text("Last publish", variant="label"),
+                    Text(f"{self.published} places published"),
+                    Text(f"{self.skipped} skipped: missing a name, a "
+                         "category, or a pin inside Rwanda",
+                         variant="muted", visible=self.skipped > 0),
+                    gap=8,
+                ),
+                variant="card", padding=24,
+            )
+        elif self.last == "collect":
+            return Container(
+                Column(
+                    Text("Last collection", variant="label"),
+                    Text(f"{self.collected} requests received"),
+                    Text(f"{self.written} new bookings written, "
+                         f"{self.already} already here"),
+                    Text(f"{self.tourists_added} new tourists added"),
+                    Text(f"{self.acknowledged} confirmed to the public site",
+                         variant="muted"),
+                    gap=8,
+                ),
+                variant="card", padding=24,
+            )
+        else:
+            return Text("Nothing sent yet in this session.", variant="muted")
