@@ -1,0 +1,50 @@
+{
+  "title": "Choose VibeKGL's discovery layout",
+  "question": "Which layout should organize the first viewport? All options keep the requested 55/45 list-map split, category filters, rating and price sorting, and host cards.",
+  "options": [
+    {
+      "id": "neighborhood-atlas",
+      "kind": "assigned",
+      "label": "Neighborhood Atlas",
+      "kicker": "THE ROLL",
+      "thesis": "Browse each neighborhood through experience cards linked directly to their map markers.",
+      "palette": ["#FAF9F6", "#FFFFFF", "#1C1917", "#57534E", "#D97706", "#15803D"],
+      "materials": ["warm paper", "fine borders", "forest-green verified states"],
+      "viewport": "A calm title and filter row lead the left list; the map stays fixed at right with compact rating and price pills.",
+      "risk": "Large photos can crowd location and trust details unless every card uses one consistent crop.",
+      "html": ".impeccable/mocks/decision/neighborhood-atlas.html",
+      "htmlFrame": "1440x900"
+    },
+    {
+      "id": "host-index",
+      "kind": "dealt",
+      "label": "Host Index",
+      "thesis": "Lead with the local host, then show the experience and its matching map marker.",
+      "palette": ["#FAF9F6", "#FFFFFF", "#1C1917", "#57534E", "#D97706", "#15803D"],
+      "materials": ["warm paper", "fine borders", "forest-green verified states"],
+      "viewport": "The left pane uses compact host-first rows with a visible Trust Score; the right pane keeps the map and price-rating pills.",
+      "risk": "Host names must not displace the experience title or neighborhood.",
+      "html": ".impeccable/mocks/decision/host-index.html",
+      "htmlFrame": "1440x900"
+    },
+    {
+      "id": "neighborhood-brief",
+      "kind": "dealt",
+      "label": "Neighborhood Brief",
+      "thesis": "Group the list by area so visitors can compare nearby experiences before opening the map.",
+      "palette": ["#FAF9F6", "#FFFFFF", "#1C1917", "#57534E", "#D97706", "#15803D"],
+      "materials": ["warm paper", "fine borders", "forest-green verified states"],
+      "viewport": "A compact neighborhood heading scopes the left-hand cards; the right-hand map highlights that area and its visible hosts.",
+      "risk": "Area grouping must not hide results or interfere with category filters and sorting.",
+      "html": ".impeccable/mocks/decision/neighborhood-brief.html",
+      "htmlFrame": "1440x900"
+    }
+  ],
+  "reroll": {
+    "registers": ["safer", "bolder"]
+  },
+  "buildPath": {
+    "value": "code"
+  },
+  "steer": true
+}

@@ -22,3 +22,12 @@ dist-ssr
 *.njsproj
 *.sln
 *.sw?
+vibekgl/ui/dist/
+__pycache__/
+vibekgl/ui/public/mapbox.json
+.venv/
+.env
+.env.*
+!.env.example
+server/.env
+*.sqlite3

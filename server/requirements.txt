@@ -1,0 +1,5 @@
+fastapi==0.115.6
+uvicorn[standard]==0.32.1
+pyjwt==2.10.1
+workpeg==0.176.0
+requests>=2.31
