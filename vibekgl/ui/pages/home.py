@@ -9,15 +9,15 @@ class HomePage(App):
         store.page_title = "Home"
         set_title("Home")
 
-    def open_customers(self):
-        navigate(biz_url("/customers"))
+    def open_tourists(self):
+        navigate(biz_url("/tourists"))
 
     def build(self):
         return Padding(
             Column(
                 Column(
                     Text(f"Welcome to {store.business}", variant="heading"),
-                    Text("Keep track of the people you sell to.",
+                    Text("Your Kigali experiences, guests and bookings.",
                          variant="muted"),
                     gap=4,
                 ),
@@ -26,15 +26,15 @@ class HomePage(App):
                         Icon("users", size=24),
                         Expanded(
                             Column(
-                                Text("Customers", weight="semibold"),
-                                Text("Leads, active accounts and churn.",
+                                Text("Tourists", weight="semibold"),
+                                Text("Guests who book your experiences.",
                                      variant="caption"),
                                 gap=4,
                             ),
                         ),
                         Button("Open", variant="outline-gray",
                                icon="arrow-right", icon_position="right",
-                               on_click=self.open_customers),
+                               on_click=self.open_tourists),
                         align="center", gap=16,
                     ),
                     variant="card", padding=24,

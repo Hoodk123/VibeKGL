@@ -13,8 +13,8 @@ from workpeg.ui import (
 from app_shell import AppShell
 from components import EmptyState, ErrorState, LoadingState
 from pages.home import HomePage
-from pages.customers import CustomersPage
-from pages.customer import CustomerPage
+from pages.tourists import TouristsPage
+from pages.tourist import TouristPage
 from pages.not_found import NotFoundPage
 from pages.map import MapPage
 
@@ -73,8 +73,8 @@ class Main(Router):
         Shell(AppShell, "/b/[business_id]", [
             Route("/", HomePage),
             Route("/map", MapPage),
-            Route("/customers", CustomersPage),
-            Route("/customers/[customer_id]", CustomerPage),
+            Route("/tourists", TouristsPage),
+            Route("/tourists/[tourist_id]", TouristPage),
         ]),
     ]
     not_found = NotFoundPage

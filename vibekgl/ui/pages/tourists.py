@@ -1,24 +1,24 @@
-"""The list page: find this business's table, show a window of its rows,
+"""The tourists list: find this business's table, show a window of its rows,
 and add to it. Every state is drawn: loading, error, not set up, empty and
 the table itself."""
 from workpeg.ui import (
     App, State, Padding, Column, Row, Spacer, Text, Button, Table,
-    TableHeader, TableRow, TableCell, Modal, Form, Field, TextInput, Select,
-    biz_url, navigate, on_table_change, set_title, store, toast, workpeg,
-    required, email,
+    TableHeader, TableRow, TableCell, Modal, Form, Field, Input, TextInput,
+    TextArea, PhoneInput, biz_url, navigate, on_table_change,
+    set_title, store, toast, workpeg, required, email,
 )
 
 from components import (
-    EmptyState, ErrorState, LoadingState, PageHeader, StatusTag,
+    CountrySelect, EmptyState, ErrorState, LoadingState, PageHeader,
 )
 
 # The table's own label, used to find it with get_tables(). It is not the
 # peg's namespace, which comes from workpeg.json.
-TABLE_NAMESPACE = "customers"
+TABLE_NAMESPACE = "tourists"
 PAGE = 100
 
 
-class CustomersPage(App):
+class TouristsPage(App):
     table = State("")          # per page: a table uuid belongs to ONE business
     rows = State([])
     limit = State(100)         # the window of rows this page reads (PAGE)
@@ -32,11 +32,14 @@ class CustomersPage(App):
     saving = State(False)
     name = State("")
     email_address = State("")
-    status = State("lead")
+    phone = State("")
+    country = State("")
+    language = State("")
+    notes = State("")
 
     async def on_mount(self):
-        store.page_title = "Customers"
-        set_title("Customers")
+        store.page_title = "Tourists"
+        set_title("Tourists")
         on_table_change(self.changed)      # register BEFORE the first await
         await self.load()
 
@@ -79,7 +82,7 @@ class CustomersPage(App):
         self.setting_up = True
         try:
             made = await workpeg.create_table({
-                "name": "Customers",
+                "name": "Tourists",
                 "namespace": TABLE_NAMESPACE,
                 "permission": "760",
                 "columns": [
@@ -87,8 +90,14 @@ class CustomersPage(App):
                      "position": 1000, "required": True},
                     {"id": "email", "name": "Email", "type": "text",
                      "position": 2000},
-                    {"id": "status", "name": "Status", "type": "text",
+                    {"id": "phone", "name": "Phone", "type": "text",
                      "position": 3000},
+                    {"id": "country", "name": "Country", "type": "country",
+                     "position": 4000},
+                    {"id": "language", "name": "Language", "type": "text",
+                     "position": 5000},
+                    {"id": "notes", "name": "Notes", "type": "text",
+                     "position": 6000},
                 ],
             })
             self.table = made["uuid"]
@@ -103,7 +112,10 @@ class CustomersPage(App):
     def open_add(self):
         self.name = ""
         self.email_address = ""
-        self.status = "lead"
+        self.phone = ""
+        self.country = ""
+        self.language = ""
+        self.notes = ""
         self.adding = True
 
     def close_add(self):
@@ -115,8 +127,17 @@ class CustomersPage(App):
     def set_email(self, value):
         self.email_address = value
 
-    def set_status(self, value):
-        self.status = value
+    def set_phone(self, value):
+        self.phone = value
+
+    def set_country(self, value):
+        self.country = value
+
+    def set_language(self, value):
+        self.language = value
+
+    def set_notes(self, value):
+        self.notes = value
 
     async def save(self, values):
         if self.saving or not self.ready:
@@ -127,32 +148,33 @@ class CustomersPage(App):
         try:
             await workpeg.add_row(self.table, {
                 "data": {"name": values["name"], "email": values["email"],
-                         "status": self.status},
+                         "phone": self.phone, "country": self.country,
+                         "language": self.language, "notes": self.notes},
                 "position": top + 1000,
             })
             self.adding = False
-            toast("Customer added", kind="success")
+            toast("Tourist added", kind="success")
             await self.load()
         except Exception as e:
             toast(e.message, kind="danger")
         self.saving = False
 
-    def open_customer(self, row_id):
-        navigate(biz_url(f"/customers/{row_id}"))
+    def open_tourist(self, row_id):
+        navigate(biz_url(f"/tourists/{row_id}"))
 
     def build(self):
         return Padding(
             Column(
                 PageHeader(
-                    "Customers", "Everyone you sell to, newest first.",
+                    "Tourists", "Everyone who books with you, newest first.",
                     # One primary action per view: while the list is empty,
                     # the empty state carries it instead.
-                    Button("New customer", icon="plus", on_click=self.open_add,
+                    Button("New tourist", icon="plus", on_click=self.open_add,
                            visible=self.ready and len(self.rows) > 0),
                 ),
                 self.body(),
                 Modal(self.add_form(), open=self.adding,
-                      on_close=self.close_add, title="New customer"),
+                      on_close=self.close_add, title="New tourist"),
                 gap=24,
             ),
             all=24,
@@ -160,7 +182,7 @@ class CustomersPage(App):
 
     def body(self):
         if self.loading:
-            return LoadingState("Loading customers...")
+            return LoadingState("Loading tourists...")
         elif self.error != "":
             return ErrorState(
                 self.error,
@@ -168,50 +190,52 @@ class CustomersPage(App):
                        on_click=self.retry),
             )
         elif self.needs_setup and self.setting_up:
-            # A Component's argument is a widget, not a helper call, so
-            # the busy button is its own branch.
             return EmptyState(
-                "users", "Setting up customers",
+                "users", "Setting up tourists",
                 "Creating the list for this business.",
                 Button("Setting up...", disabled=True),
             )
         elif self.needs_setup:
             return EmptyState(
-                "users", "No customer list here yet",
+                "users", "No tourist list here yet",
                 "It is not set up in this business, or you cannot see it.",
-                Button("Set up customers", on_click=self.set_up),
+                Button("Set up tourists", on_click=self.set_up),
             )
         elif len(self.rows) == 0:
             return EmptyState(
-                "users", "No customers yet",
-                "Add the first one to start tracking it.",
-                Button("New customer", icon="plus", on_click=self.open_add),
+                "users", "No tourists yet",
+                "Add the first guest who booked an experience with you.",
+                Button("New tourist", icon="plus", on_click=self.open_add),
             )
         else:
             return Table(
                 TableHeader(
                     TableCell(title="Name"),
-                    TableCell(title="Email"),
-                    TableCell(title="Status"),
+                    TableCell(title="Country"),
+                    TableCell(title="Language"),
+                    TableCell(title="Phone"),
                     TableCell(title=""),
                 ),
                 *[TableRow(
                     TableCell(Text(r["data"]["name"], weight="medium")),
-                    # Only a required column is read by subscript: a row
-                    # written before a column existed has no such key.
-                    TableCell(Text(r["data"].get("email", ""),
+                    # Only a required column is read by subscript.
+                    TableCell(Text(r["data"].get("country", ""),
                                    variant="muted")),
-                    TableCell(StatusTag(r["data"].get("status", "lead"))),
+                    TableCell(Text(r["data"].get("language", ""),
+                                   variant="muted")),
+                    TableCell(Text(r["data"].get("phone", ""),
+                                   variant="muted")),
                     TableCell(
                         Button("", icon="chevron-right", variant="ghost-gray",
-                               aria_label="Open customer",
-                               on_click=lambda: self.open_customer(r["id"])),
+                               aria_label="Open tourist",
+                               on_click=lambda: self.open_tourist(r["id"])),
                         align="end",
                     ),
                 ) for r in self.rows],
                 # search and sort act on the rows this page has loaded.
-                search="Search customers",
+                search="Search tourists",
                 sortable=True,
+                page_size=25,
                 footer=self.footer(),
             )
 
@@ -226,13 +250,13 @@ class CustomersPage(App):
                 align="center",
             )
         else:
-            return Text(f"{len(self.rows)} customers", variant="caption")
+            return Text(f"{len(self.rows)} tourists", variant="caption")
 
     def submit_button(self):
         if self.saving:
             return Button("Adding...", disabled=True)
         else:
-            return Button("Add customer", kind="submit")
+            return Button("Add tourist", kind="submit")
 
     def add_form(self):
         return Form(
@@ -242,15 +266,16 @@ class CustomersPage(App):
             Field("email", TextInput(value=self.email_address,
                                      on_change=self.set_email, type="email"),
                   label="Email", validators=[email]),
-            Select(
-                options=[
-                    {"value": "lead", "label": "Lead"},
-                    {"value": "active", "label": "Active"},
-                    {"value": "churned", "label": "Churned"},
-                ],
-                value=self.status, on_change=self.set_status,
-                label="Status",
-            ),
+            Input(PhoneInput(value=self.phone, on_change=self.set_phone,
+                             country="RW"),
+                  label="Phone", hint="WhatsApp works best for guests."),
+            CountrySelect(self.country, self.set_country),
+            Input(TextInput(value=self.language,
+                            on_change=self.set_language),
+                  label="Language", hint="For example English, French."),
+            Input(TextArea(value=self.notes, on_change=self.set_notes,
+                           rows=3),
+                  label="Notes"),
             Row(
                 Spacer(),
                 Button("Cancel", variant="outline-gray",

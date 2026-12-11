@@ -5,7 +5,8 @@ copies a style dict. Each one is built from the SDK's own widgets, variants
 and tokens: change the look by changing a variant, not by adding style=.
 """
 from workpeg.ui import (
-    Component, Center, Column, Container, Expanded, Icon, Row, Spinner, Tag,
+    Component, Center, Column, Container, Expanded, Icon, Row, Select,
+    Spinner, Tag,
     Text,
 )
 
@@ -106,3 +107,34 @@ class StatusTag(Component):
             return Tag("Churned", tone="neutral", dot=True)
         else:
             return Tag("Lead", tone="info", dot=True)
+
+
+class CountrySelect(Component):
+    """Where a tourist comes from, stored as an ISO country code."""
+
+    def __init__(self, value, on_change):
+        self.value = value
+        self.on_change = on_change
+
+    def build(self):
+        return Select(
+            options=[
+                {"value": "RW", "label": "Rwanda"},
+                {"value": "US", "label": "United States"},
+                {"value": "GB", "label": "United Kingdom"},
+                {"value": "DE", "label": "Germany"},
+                {"value": "FR", "label": "France"},
+                {"value": "BE", "label": "Belgium"},
+                {"value": "NL", "label": "Netherlands"},
+                {"value": "CA", "label": "Canada"},
+                {"value": "CN", "label": "China"},
+                {"value": "IN", "label": "India"},
+                {"value": "KE", "label": "Kenya"},
+                {"value": "UG", "label": "Uganda"},
+                {"value": "TZ", "label": "Tanzania"},
+                {"value": "NG", "label": "Nigeria"},
+                {"value": "ZA", "label": "South Africa"},
+            ],
+            value=self.value, on_change=self.on_change,
+            label="Country", placeholder="Choose a country",
+        )

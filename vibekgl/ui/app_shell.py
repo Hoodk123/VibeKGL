@@ -18,8 +18,8 @@ class AppShell(Shell):
                 NavItem("Map", biz_url("/map"), icon="map-2"),
             ),
             NavSection(
-                "Sales",
-                NavItem("Customers", biz_url("/customers"), icon="users"),
+                "Manage",
+                NavItem("Tourists", biz_url("/tourists"), icon="users"),
             ),
             fixed=NavFixed(NavItem("Home", biz_url("/"), icon="home")),
             top_nav=Text(store.page_title, weight="semibold"),
