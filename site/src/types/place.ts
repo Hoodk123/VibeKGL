@@ -1,0 +1,53 @@
+/** A place as GET /public/places returns it. Hosts publish these from the peg. */
+export type ApiCategory = 'Food' | 'Artisan' | 'Culture' | 'Nature' | 'Guide'
+
+export interface ApiPlace {
+  id: string
+  name: string
+  tagline: string
+  description: string
+  category: ApiCategory
+  neighborhood: string
+  latitude: number
+  longitude: number
+  meeting_point: string
+  languages: string
+  momo_pay_code: string
+  photos: string[]
+  rating: number | null
+}
+
+export type PlaceCategory =
+  | 'Local Homes & Food'
+  | 'Artisans'
+  | 'Culture'
+  | 'Nature & Hikes'
+  | 'Local Guides'
+
+export interface Place {
+  id: string
+  title: string
+  tagline: string
+  description: string
+  apiCategory: ApiCategory
+  category: PlaceCategory
+  neighborhood: string
+  coordinates: readonly [longitude: number, latitude: number]
+  meetingPoint: string
+  languages: string[]
+  hasMomo: boolean
+  photos: string[]
+  rating: number | null
+}
+
+/** A booking request the API accepted, kept on this device for Saved visits. */
+export interface BookingRecord {
+  reference: string
+  placeId: string
+  placeTitle: string
+  visitDate: string
+  guestCount: number
+  payWithMomo: string
+  createdAt: string
+  status: 'requested'
+}

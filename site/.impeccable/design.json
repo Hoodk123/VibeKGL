@@ -1,0 +1,228 @@
+{
+  "schemaVersion": 2,
+  "generatedAt": "2026-12-04T12:37:13Z",
+  "title": "Design System: VibeKGL",
+  "extensions": {
+    "colorMeta": {
+      "forest-green": {
+        "role": "primary",
+        "displayName": "Forest Green",
+        "canonical": "#15803D",
+        "tonalRamp": ["#001003", "#012A0F", "#04471E", "#106630", "#208744", "#53A367", "#9FCBA7", "#E7F2E9"]
+      },
+      "marigold-amber": {
+        "role": "secondary",
+        "displayName": "Marigold Amber",
+        "canonical": "#D97706",
+        "tonalRamp": ["#150701", "#351A03", "#572F08", "#7F4407", "#A55D15", "#CC7729", "#E5B28B", "#F9ECE2"]
+      },
+      "warm-paper": {
+        "role": "neutral",
+        "displayName": "Warm Paper",
+        "canonical": "#FAF9F6",
+        "tonalRamp": ["#0C0B09", "#22221F", "#3B3A38", "#565553", "#72716F", "#908F8C", "#BEBEBB", "#EFEEEB"]
+      },
+      "surface-white": {
+        "role": "neutral",
+        "displayName": "Surface White",
+        "canonical": "#FFFFFF",
+        "tonalRamp": ["#0B0B0B", "#222222", "#3A3A3A", "#555555", "#717171", "#8F8F8F", "#BEBEBE", "#EEEEEE"]
+      },
+      "ink": {
+        "role": "neutral",
+        "displayName": "Ink",
+        "canonical": "#1C1917",
+        "tonalRamp": ["#0D0B09", "#24211F", "#3D3A38", "#585452", "#74716E", "#928E8C", "#C0BDBB", "#F1EEEB"]
+      },
+      "stone-ink": {
+        "role": "neutral",
+        "displayName": "Stone Ink",
+        "canonical": "#57534E",
+        "tonalRamp": ["#0C0B09", "#23211F", "#3D3A36", "#595550", "#75716C", "#928E8A", "#C0BDBA", "#F0EEEB"]
+      },
+      "warm-border": {
+        "role": "neutral",
+        "displayName": "Warm Border",
+        "canonical": "#E5E2DC",
+        "tonalRamp": ["#0C0B09", "#23211F", "#3C3A36", "#575550", "#74716C", "#918F8A", "#BFBDBA", "#F0EEEB"]
+      },
+      "linen": {
+        "role": "neutral",
+        "displayName": "Linen",
+        "canonical": "#F1EEE8",
+        "tonalRamp": ["#0C0B09", "#23211F", "#3C3A36", "#575550", "#74716C", "#918F8A", "#BFBDBA", "#F0EEEB"]
+      },
+      "soft-green": {
+        "role": "secondary",
+        "displayName": "Soft Green",
+        "canonical": "#D6E5D6",
+        "tonalRamp": ["#090C09", "#1D241D", "#333E33", "#4D594D", "#687669", "#879387", "#B9C0B9", "#ECEFEC"]
+      },
+      "warning-amber": {
+        "role": "secondary",
+        "displayName": "Warning Amber",
+        "canonical": "#FFF2D6",
+        "tonalRamp": ["#0E0B05", "#272114", "#423926", "#5F543C", "#7C7058", "#988E78", "#C3BDB0", "#F0EEEB"]
+      },
+      "error-red": {
+        "role": "error",
+        "displayName": "Error Red",
+        "canonical": "#B42318",
+        "tonalRamp": ["#1E0100", "#450402", "#710A05", "#A20501", "#C53629", "#DF6353", "#F3A89C", "#FEE9E6"]
+      }
+    },
+    "typographyMeta": {
+      "display": {
+        "displayName": "Editorial Display",
+        "purpose": "Lora Variable headings for discovery, saved visits, and host details."
+      },
+      "body": {
+        "displayName": "Interface Sans",
+        "purpose": "Geist Variable for descriptions, controls, map labels, and data."
+      },
+      "label": {
+        "displayName": "Compact Label",
+        "purpose": "Geist Variable labels with enough size and contrast to remain legible."
+      }
+    },
+    "shadows": [
+      {
+        "name": "raised-listing",
+        "value": "0 2px 9px rgba(28, 25, 23, 0.067)",
+        "purpose": "Lift experience and saved-visit cards above warm paper."
+      },
+      {
+        "name": "drawer",
+        "value": "0 10px 15px -3px rgba(0, 0, 0, 0.1), 0 4px 6px -4px rgba(0, 0, 0, 0.1)",
+        "purpose": "Separate focused detail and booking surfaces from the page."
+      },
+      {
+        "name": "map-marker",
+        "value": "0 1px 3px rgba(28, 25, 23, 0.11)",
+        "purpose": "Keep small map markers readable over varied map tiles."
+      }
+    ],
+    "motion": [
+      {
+        "name": "control-state",
+        "value": "120ms ease",
+        "purpose": "Quiet hover and selection changes."
+      },
+      {
+        "name": "detail-sheet",
+        "value": "200ms ease-in-out",
+        "purpose": "Open and close the host detail drawer."
+      }
+    ],
+    "breakpoints": [
+      {
+        "name": "mobile",
+        "value": "760px"
+      },
+      {
+        "name": "tablet",
+        "value": "900px"
+      }
+    ],
+    "narrative": {
+      "northStar": "The Neighborhood Field Guide",
+      "overview": "Warm, grounded, editorial, and quietly practical: VibeKGL should feel like a considered local field guide, not a generic booking marketplace. Neighborhoods organize discovery; the map stays beside the list on wide screens, while mobile gives each view its own space. Lora headings bring an editorial voice to Geist's clear, compact interface text.\n\nThe interface is softly layered with warm paper, white surfaces, and quiet shadows. Forest green marks primary actions and selected places; amber calls attention to ratings and sandbox disclosures. Every host, review, score, and price is labeled as demo content; Pexels stock photos are labeled illustrative, and location pins are explicitly approximate.",
+      "keyCharacteristics": [
+        "Neighborhood-first discovery with a persistent desktop map.",
+        "Editorial serif headings paired with clear sans-serif interface text.",
+        "Softly raised cards, restrained shadows, and direct, tactile controls.",
+        "Honest fixture labels; no fabricated verification, reservations, or payment claims."
+      ],
+      "rules": [
+        {
+          "name": "The Trust Is Explicit Rule",
+          "body": "Green or amber must never imply real host verification, ratings, or payment approval when the underlying content is a fixture.",
+          "section": "colors"
+        },
+        {
+          "name": "The Story/Data Rule",
+          "body": "Use Lora for place-led headings; keep prices, scores, and controls in Geist.",
+          "section": "typography"
+        },
+        {
+          "name": "The One Lift Rule",
+          "body": "Raised cards use shadow rather than a second perimeter border; reserve borders for controls and separators.",
+          "section": "elevation"
+        }
+      ],
+      "dos": [
+        "Do label synthetic hosts, reviews, ratings, and prices at the point of use.",
+        "Do identify illustrative stock photos as Pexels-sourced, not photos of VibeKGL hosts or Rwanda locations.",
+        "Do identify map points as approximate public places, never private host addresses.",
+        "Do keep save and sandbox booking data local and explain when browser storage fails.",
+        "Do keep focus states, rating contrast, readable labels, and responsive map controls.",
+        "Do keep the map attribution visible and disclose that tiles and photos are not cached offline."
+      ],
+      "donts": [
+        "Don't use generic booking-marketplace chrome or decorative AI-style flourishes.",
+        "Don't imply a demo badge, trust score, or sample review is independently verified.",
+        "Don't imply a booking is confirmed or a payment has been approved.",
+        "Don't invent phone numbers, street addresses, or host contact details.",
+        "Don't cache map tiles or imply remote imagery is available offline."
+      ]
+    }
+  },
+  "components": [
+    {
+      "name": "Primary Action",
+      "kind": "button",
+      "refersTo": "button-primary",
+      "description": "A forest-green primary action for booking and other clear next steps.",
+      "html": "<button class=\"ds-primary\">Book / Tip · Sandbox</button>",
+      "css": ".ds-primary{background:#15803D;border:0;border-radius:14px;color:#fff;cursor:pointer;font:600 14px 'Geist Variable',sans-serif;min-height:44px;padding:0 16px;transition:background-color 120ms ease}.ds-primary:hover{background:#116B32}.ds-primary:focus-visible{outline:3px solid #D97706;outline-offset:3px}.ds-primary:active{transform:translateY(1px)}"
+    },
+    {
+      "name": "Outline Action",
+      "kind": "button",
+      "refersTo": "button-outline",
+      "description": "A secondary action with a white surface and warm outline.",
+      "html": "<button class=\"ds-outline\" aria-pressed=\"false\">Save visit</button>",
+      "css": ".ds-outline{align-items:center;background:#fff;border:1px solid #E5E2DC;border-radius:14px;color:#1C1917;cursor:pointer;display:inline-flex;font:500 14px 'Geist Variable',sans-serif;gap:8px;min-height:44px;padding:0 14px}.ds-outline:hover{background:#F1EEE8}.ds-outline:focus-visible{outline:3px solid #D97706;outline-offset:3px}"
+    },
+    {
+      "name": "Selected Filter Chip",
+      "kind": "chip",
+      "refersTo": "filter-chip-selected",
+      "description": "A compact pill that makes the current category unmistakable.",
+      "html": "<button class=\"ds-chip\" aria-pressed=\"true\">Nature &amp; Hikes</button>",
+      "css": ".ds-chip{background:#1C1917;border:1px solid #1C1917;border-radius:999px;color:#fff;cursor:pointer;font:600 12px 'Geist Variable',sans-serif;min-height:32px;padding:6px 12px}.ds-chip:focus-visible{outline:3px solid #D97706;outline-offset:3px}.ds-chip:not([aria-pressed=true]){background:#fff;border-color:#E5E2DC;color:#57534E}"
+    },
+    {
+      "name": "Experience Card",
+      "kind": "card",
+      "refersTo": "experience-card",
+      "description": "A neighborhood listing with demo status, rating, and a scannable price.",
+      "html": "<article class=\"ds-card\"><span class=\"ds-category\">Local Homes &amp; Food</span><span class=\"ds-demo\">DEMO HOST</span><h3>Nyamirambo cooking &amp; walking tour</h3><p>4.9 · 24 demo reviews</p><strong>$15</strong></article>",
+      "css": ".ds-card{background:#fff;border-radius:12px;box-shadow:0 2px 9px rgba(28,25,23,.067);color:#1C1917;padding:12px}.ds-category{color:#15803D;font:600 12px 'Geist Variable',sans-serif}.ds-demo{color:#36734A;font:600 12px 'Geist Variable',sans-serif;margin-left:8px}.ds-card h3{font:600 18px/1.25 'Lora Variable',Georgia,serif;margin:8px 0 4px}.ds-card p{color:#57534E;font:400 12px/1.4 'Geist Variable',sans-serif;margin:0}.ds-card strong{display:block;font:650 13px 'Geist Variable',sans-serif;margin-top:8px}"
+    },
+    {
+      "name": "Booking Input",
+      "kind": "input",
+      "refersTo": "booking-input",
+      "description": "A clearly labeled field with a warm border and visible keyboard focus.",
+      "html": "<label class=\"ds-field\">Visit date<input type=\"date\" /></label>",
+      "css": ".ds-field{color:#1C1917;display:grid;font:600 13px 'Geist Variable',sans-serif;gap:6px}.ds-field input{background:#fff;border:1px solid #E5E2DC;border-radius:14px;color:#1C1917;font:400 16px 'Geist Variable',sans-serif;min-height:44px;padding:8px 12px}.ds-field input:focus-visible{border-color:#D97706;outline:3px solid rgba(217,119,6,.25);outline-offset:1px}"
+    },
+    {
+      "name": "Header Navigation",
+      "kind": "nav",
+      "refersTo": "navigation",
+      "description": "A compact text navigation with a green underline for the current view.",
+      "html": "<nav class=\"ds-nav\"><button>Explore</button><button class=\"ds-current\" aria-current=\"page\">Saved visits</button></nav>",
+      "css": ".ds-nav{align-items:center;display:flex;gap:4px}.ds-nav button{background:transparent;border:0;border-bottom:2px solid transparent;color:#57534E;cursor:pointer;font:500 13px 'Geist Variable',sans-serif;min-height:44px;padding:0 10px}.ds-nav button:hover,.ds-nav .ds-current{color:#1C1917}.ds-nav .ds-current{border-bottom-color:#15803D}.ds-nav button:focus-visible{outline:3px solid #D97706;outline-offset:2px}"
+    },
+    {
+      "name": "Map Rating and Price",
+      "kind": "custom",
+      "refersTo": "map-price-marker",
+      "description": "A high-contrast map pill that presents rating and price together.",
+      "html": "<button class=\"ds-map-pill\" aria-label=\"Rating 4.9, $15\"><span>4.9</span><span aria-hidden=\"true\">·</span><span>$15</span></button>",
+      "css": ".ds-map-pill{align-items:center;background:#fff;border:1px solid #CFC9BD;border-radius:999px;box-shadow:0 1px 3px rgba(28,25,23,.11);color:#1C1917;cursor:pointer;display:flex;font:650 12px 'Geist Variable',sans-serif;gap:5px;padding:7px 10px;white-space:nowrap}.ds-map-pill span:first-child{color:#A45300}.ds-map-pill:hover{border-color:#15803D}.ds-map-pill:focus-visible{outline:3px solid #D97706;outline-offset:2px}.ds-map-pill[aria-pressed=true]{background:#1C1917;color:#fff}"
+    }
+  ]
+}
