@@ -1,0 +1,21 @@
+# Render blueprint for the VibeKGL API. Secrets are set in the Render dashboard, never here.
+services:
+  - type: web
+    name: vibekgl-api
+    runtime: python
+    plan: free
+    rootDir: server
+    buildCommand: pip install -r requirements.txt
+    startCommand: uvicorn app.main:app --host 0.0.0.0 --port $PORT
+    healthCheckPath: /healthz
+    envVars:
+      - key: PYTHON_VERSION
+        value: 3.12.7
+      - key: VIBEKGL_SECRET
+        generateValue: true
+      - key: VIBEKGL_DEV_SIGNIN_CODE
+        sync: false
+      - key: VIBEKGL_PEG_ORIGINS
+        value: https://vibekgl.workpeg.com,https://vibekgl.dev.workpeg.com
+      - key: VIBEKGL_SITE_ORIGINS
+        sync: false
