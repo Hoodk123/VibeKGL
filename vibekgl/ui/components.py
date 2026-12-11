@@ -210,3 +210,17 @@ class CategoryTag(Component):
             return Tag("Guide", tone="info")
         else:
             return Tag("No category", tone="neutral")
+
+
+class Stars(Component):
+    """Five star icons for a rating. `icons` is worked out in a handler
+    (star-filled, star-half-filled or star), so build() only draws."""
+
+    def __init__(self, icons):
+        self.icons = icons
+
+    def build(self):
+        return Container(
+            Row(*[Icon(i, size=14) for i in self.icons], gap=4),
+            style={"color": "var(--color-warning-icon)"},
+        )
