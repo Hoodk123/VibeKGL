@@ -1,28 +1,34 @@
-"""My business: the one-row profile that says how this host appears to
-tourists, with photos and a live preview card. Every state is drawn:
-loading, error, not set up, not saved yet, and the form itself."""
+"""One place in the directory: add it (/places/new) or edit it, with
+photos, an active switch and a live preview card. Every state is drawn:
+loading, error, not set up, and the form itself."""
 from workpeg.ui import (
     App, State, Padding, Column, Row, Wrap, Container, ConstrainedBox,
     Expanded, Spacer, Text, Button, Icon, Image, Tag, Divider, Input,
-    TextInput, TextArea, Select, FileUpload, Spinner, set_title, store,
-    toast, viewport, on_table_change, workpeg,
+    TextInput, TextArea, Select, Switch, FileUpload, Spinner, Modal,
+    biz_url, navigate, route, set_title, store, toast, viewport, workpeg,
 )
 
-from components import EmptyState, ErrorState, LoadingState, PageHeader
+from components import (
+    CategoryTag, EmptyState, ErrorState, LoadingState, PageHeader,
+)
 
-TABLE_NAMESPACE = "business_profile"
+TABLE_NAMESPACE = "places"
 
 
-class ProfilePage(App):
+class PlacePage(App):
     table = State("")          # per page: a table uuid belongs to ONE business
-    row = State({})            # the profile row as the server holds it
+    place_id = State("")       # "new" while adding
+    is_new = State(False)
+    row = State({})            # the row as the server holds it
     has_row = State(False)
     loading = State(True)
     ready = State(False)
     needs_setup = State(False)
-    setting_up = State(False)
     error = State("")
     saving = State(False)
+    confirming = State(False)
+    deleting = State(False)
+    active = State(True)
     uploading = State(0)       # the photo slot being uploaded, 0 for none
     business_name = State("")
     tagline = State("")
@@ -39,36 +45,23 @@ class ProfilePage(App):
     photo_3 = State("")
 
     async def on_mount(self):
-        store.page_title = "My business"
-        set_title("My business")
-        on_table_change(self.changed)      # register BEFORE the first await
+        # route.* is a live read of the URL: capture it before any await.
+        self.place_id = route.place_id
+        self.is_new = self.place_id == "new"
+        store.page_title = "New place" if self.is_new else "Place"
+        set_title(store.page_title)
         await self.load()
-
-    async def changed(self, event):
-        # Never overwrite what the person is typing with a reload.
-        if not self.saving and self.uploading == 0:
-            await self.load()
-
-    async def find_table(self):
-        tables = await workpeg.get_tables(TABLE_NAMESPACE)
-        if len(tables) > 0:
-            self.table = tables[0]["uuid"]
-        else:
-            self.table = ""
-        self.ready = self.table != ""
-        self.needs_setup = not self.ready
 
     async def load(self):
         try:
-            if self.table == "":
-                await self.find_table()
-            if self.table != "":
-                # One profile per business: read a window of one row.
-                rows = await workpeg.get_rows(self.table, limit=1)
-                if len(rows) > 0:
-                    self.show(rows[0])
-                else:
-                    self.has_row = False
+            tables = await workpeg.get_tables(TABLE_NAMESPACE)
+            if len(tables) > 0:
+                self.table = tables[0]["uuid"]
+            self.ready = self.table != ""
+            self.needs_setup = not self.ready
+            if self.ready and not self.is_new:
+                self.show(await workpeg.get_row(self.table,
+                                                int(self.place_id)))
             self.error = ""
         except Exception as e:
             self.error = e.message
@@ -81,7 +74,7 @@ class ProfilePage(App):
         self.business_name = d.get("business_name", "")
         self.tagline = d.get("tagline", "")
         self.description = d.get("description", "")
-        self.category = d.get("category", "")
+        self.category = d.get("category", "") or ""
         self.neighborhood = d.get("neighborhood", "")
         lat = d.get("latitude", None)
         lng = d.get("longitude", None)
@@ -93,65 +86,20 @@ class ProfilePage(App):
         self.photo_1 = d.get("photo_1", "") or ""
         self.photo_2 = d.get("photo_2", "") or ""
         self.photo_3 = d.get("photo_3", "") or ""
+        self.active = d.get("active", True) != False
+        if self.business_name != "":
+            store.page_title = self.business_name
+            set_title(self.business_name)
 
     async def retry(self):
         self.loading = True
         await self.load()
 
-    async def set_up(self):
-        if self.setting_up or not self.needs_setup:
-            return
-        self.setting_up = True
-        try:
-            made = await workpeg.create_table({
-                "name": "Business profile",
-                "namespace": TABLE_NAMESPACE,
-                "permission": "760",
-                "columns": [
-                    {"id": "business_name", "name": "Business name",
-                     "type": "text", "position": 1000},
-                    {"id": "tagline", "name": "Tagline", "type": "text",
-                     "position": 2000},
-                    {"id": "description", "name": "Description",
-                     "type": "text", "position": 3000},
-                    {"id": "category", "name": "Category",
-                     "type": "mutable_select", "position": 4000,
-                     "options": {"choices": [
-                         {"ref": "food", "tag": "Food"},
-                         {"ref": "artisan", "tag": "Artisan"},
-                         {"ref": "culture", "tag": "Culture"},
-                         {"ref": "nature", "tag": "Nature"},
-                         {"ref": "guide", "tag": "Guide"},
-                     ]}},
-                    {"id": "neighborhood", "name": "Neighborhood",
-                     "type": "text", "position": 5000},
-                    {"id": "latitude", "name": "Latitude", "type": "number",
-                     "position": 6000, "options": {"min": -90, "max": 90}},
-                    {"id": "longitude", "name": "Longitude",
-                     "type": "number", "position": 7000,
-                     "options": {"min": -180, "max": 180}},
-                    {"id": "meeting_point", "name": "Meeting point",
-                     "type": "text", "position": 8000},
-                    {"id": "momo_pay_code", "name": "MoMo Pay code",
-                     "type": "text", "position": 9000},
-                    {"id": "languages", "name": "Languages", "type": "text",
-                     "position": 10000},
-                    {"id": "photo_1", "name": "Photo 1", "type": "file",
-                     "position": 11000},
-                    {"id": "photo_2", "name": "Photo 2", "type": "file",
-                     "position": 12000},
-                    {"id": "photo_3", "name": "Photo 3", "type": "file",
-                     "position": 13000},
-                ],
-            })
-            self.table = made["uuid"]
-            self.ready = True
-            self.needs_setup = False
-        except Exception as e:
-            await self.find_table()        # someone else may have made it
-            if self.table == "":
-                toast(e.message, kind="danger")
-        self.setting_up = False
+    def back(self):
+        navigate(biz_url("/places"))
+
+    def set_active(self, value):
+        self.active = value
 
     def set_business_name(self, value):
         self.business_name = value
@@ -185,7 +133,7 @@ class ProfilePage(App):
 
     async def upload(self, files, slot):
         """Put the chosen picture in the business's Drive and keep its id in
-        the slot. It is saved to the profile with the rest of the form."""
+        the slot. It is saved with the rest of the form."""
         if self.uploading != 0 or len(files) == 0:
             return
         self.uploading = slot
@@ -227,7 +175,7 @@ class ProfilePage(App):
         if self.saving or not self.ready or self.uploading != 0:
             return
         if self.business_name.strip() == "":
-            toast("Give your business a name first", kind="warning")
+            toast("Give the place a name first", kind="warning")
             return
         self.saving = True
         data = {}
@@ -250,62 +198,86 @@ class ProfilePage(App):
         data["photo_1"] = self.photo_1 if self.photo_1 != "" else None
         data["photo_2"] = self.photo_2 if self.photo_2 != "" else None
         data["photo_3"] = self.photo_3 if self.photo_3 != "" else None
+        data["active"] = self.active
         try:
-            if self.has_row:
+            if self.is_new:
+                # Rows arrive highest position first; put the new one on top.
+                top_rows = await workpeg.get_rows(self.table, limit=1)
+                top = top_rows[0]["position"] if len(top_rows) > 0 else 0
+                await workpeg.add_row(
+                    self.table, {"data": data, "position": top + 1000})
+                toast("Place added", kind="success")
+                navigate(biz_url("/places"))
+            else:
                 self.show(await workpeg.update_row(
                     self.table, self.row["id"], {"data": data}))
-            else:
-                self.show(await workpeg.add_row(
-                    self.table, {"data": data, "position": 1000}))
-            toast("Profile saved", kind="success")
+                toast("Place saved", kind="success")
         except Exception as e:
             if self.has_row:
                 self.show(self.row)    # a failed write restores server state
             toast(e.message, kind="danger")
         self.saving = False
 
+    def ask_delete(self):
+        self.confirming = True
+
+    def cancel_delete(self):
+        self.confirming = False
+
+    async def delete(self):
+        if self.deleting or not self.has_row:
+            return
+        self.deleting = True
+        try:
+            await workpeg.delete_row(self.table, self.row["id"])
+            self.confirming = False
+            toast("Place deleted", kind="success")
+            navigate(biz_url("/places"))
+        except Exception as e:
+            toast(e.message, kind="danger")
+        self.deleting = False
+
     def build(self):
         return Padding(
             Column(
+                Row(Button("Places", icon="arrow-left", variant="link-gray",
+                           on_click=self.back)),
                 PageHeader(
-                    "My business", "How tourists see you in VibeKGL.",
+                    "New place" if self.is_new else "Edit place",
+                    "How tourists see this place in VibeKGL.",
                     self.save_button(),
                 ),
                 self.body(),
+                Modal(self.confirm_body(), open=self.confirming,
+                      on_close=self.cancel_delete, title="Delete this place?"),
                 gap=24,
             ),
             all=24,
         )
 
     def save_button(self):
-        if not self.ready:
+        if not self.ready or self.loading or self.error != "":
             return Spacer()
         elif self.saving:
             return Button("Saving...", disabled=True)
         else:
-            return Button("Save profile", icon="device-floppy",
+            return Button("Save place", icon="device-floppy",
                           on_click=self.save)
 
     def body(self):
         if self.loading:
-            return LoadingState("Loading your profile...")
+            return LoadingState("Loading the place...")
         elif self.error != "":
             return ErrorState(
                 self.error,
                 Button("Try again", variant="outline-gray", icon="refresh",
                        on_click=self.retry),
             )
-        elif self.needs_setup and self.setting_up:
-            return EmptyState(
-                "building-store", "Setting up your profile",
-                "Creating the profile for this business.",
-                Button("Setting up...", disabled=True),
-            )
         elif self.needs_setup:
             return EmptyState(
-                "building-store", "No business profile here yet",
+                "map-pin", "No places directory here yet",
                 "It is not set up in this business, or you cannot see it.",
-                Button("Set up my profile", on_click=self.set_up),
+                Button("Go to Places", on_click=self.back),
             )
         elif viewport.compact:
             return Column(self.preview(), self.form(), gap=24)
@@ -316,16 +288,37 @@ class ProfilePage(App):
                 gap=24, align="start",
             )
 
+    def confirm_body(self):
+        return Column(
+            Text("Tourists will no longer see it. Bookings keep their own "
+                 "copy of the experience name. This cannot be undone."),
+            Row(
+                Spacer(),
+                Button("Cancel", variant="outline-gray",
+                       on_click=self.cancel_delete),
+                self.delete_button(),
+                gap=8,
+            ),
+            gap=16,
+        )
+
+    def delete_button(self):
+        if self.deleting:
+            return Button("Deleting...", disabled=True, error=True)
+        else:
+            return Button("Delete place", error=True, on_click=self.delete)
+
     def form(self):
         return Column(
-            Text("You have not saved a profile yet. Fill it in and press "
-                 "Save profile.", variant="muted", visible=not self.has_row),
             Container(
                 Column(
                     Text("About", variant="heading"),
+                    Switch(checked=self.active, on_change=self.set_active,
+                           label="Active",
+                           description="Shown to tourists and on the map."),
                     Input(TextInput(value=self.business_name,
                                     on_change=self.set_business_name),
-                          label="Business name"),
+                          label="Name"),
                     Input(TextInput(value=self.tagline,
                                     on_change=self.set_tagline),
                           label="Tagline",
@@ -403,7 +396,7 @@ class ProfilePage(App):
                 Column(
                     Text("Photos", variant="heading"),
                     Text("Up to three pictures, 5 MB each. The first is "
-                         "your cover.", variant="muted"),
+                         "the cover.", variant="muted"),
                     Wrap(
                         self.photo_slot_1(),
                         self.photo_slot_2(),
@@ -414,6 +407,9 @@ class ProfilePage(App):
                 ),
                 variant="card", padding=24,
             ),
+            Row(Button("Delete place", icon="trash", variant="outline-gray",
+                       error=True, on_click=self.ask_delete),
+                visible=self.has_row),
             gap=24,
         )
 
@@ -488,11 +484,11 @@ class ProfilePage(App):
                             Expanded(Column(
                                 Text(self.business_name, variant="heading",
                                      visible=self.business_name != ""),
-                                Text("Your business name", variant="heading",
+                                Text("Place name", variant="heading",
                                      tone="muted",
                                      visible=self.business_name == ""),
                             )),
-                            self.category_tag(),
+                            CategoryTag(self.category),
                             gap=8, align="center",
                         ),
                         Text(self.tagline, variant="muted",
@@ -540,17 +536,3 @@ class ProfilePage(App):
                 style={"background": "var(--color-surface-sunken)",
                        "borderRadius": "var(--radius)"},
             )
-
-    def category_tag(self):
-        if self.category == "food":
-            return Tag("Food", tone="orange")
-        elif self.category == "artisan":
-            return Tag("Artisan", tone="purple")
-        elif self.category == "culture":
-            return Tag("Culture", tone="accent")
-        elif self.category == "nature":
-            return Tag("Nature", tone="success")
-        elif self.category == "guide":
-            return Tag("Guide", tone="info")
-        else:
-            return Spacer()

@@ -17,7 +17,8 @@ from pages.tourists import TouristsPage
 from pages.tourist import TouristPage
 from pages.bookings import BookingsPage
 from pages.booking import BookingPage
-from pages.profile import ProfilePage
+from pages.places import PlacesPage
+from pages.place import PlacePage
 from pages.not_found import NotFoundPage
 from pages.map import MapPage
 
@@ -80,7 +81,8 @@ class Main(Router):
             Route("/tourists/[tourist_id]", TouristPage),
             Route("/bookings", BookingsPage),
             Route("/bookings/[booking_id]", BookingPage),
-            Route("/profile", ProfilePage),
+            Route("/places", PlacesPage),
+            Route("/places/[place_id]", PlacePage),
         ]),
     ]
     not_found = NotFoundPage

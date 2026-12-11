@@ -189,3 +189,24 @@ class StatCard(Component):
             ),
             variant="card", padding=24, width=240,
         )
+
+
+class CategoryTag(Component):
+    """A place's category as a Tag. tone= is a literal, so it branches."""
+
+    def __init__(self, category):
+        self.category = category
+
+    def build(self):
+        if self.category == "food":
+            return Tag("Food", tone="orange")
+        elif self.category == "artisan":
+            return Tag("Artisan", tone="purple")
+        elif self.category == "culture":
+            return Tag("Culture", tone="accent")
+        elif self.category == "nature":
+            return Tag("Nature", tone="success")
+        elif self.category == "guide":
+            return Tag("Guide", tone="info")
+        else:
+            return Tag("No category", tone="neutral")
