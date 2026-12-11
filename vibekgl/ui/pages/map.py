@@ -13,7 +13,8 @@ from workpeg.ui import (
     App, State, Padding, Column, Row, Wrap, Container, Expanded, Spacer,
     Text, Button, Icon, Image, Divider, Drawer, Modal, Pill, Select, Form,
     Field, Input, TextInput, TextArea, Switch, Canvas, CanvasImage,
-    CanvasText, Circle, Rect, biz_url, dates, navigate, on_table_change,
+    CanvasText, Circle, Rect, Path, Ellipse, Group, Stack, Positioned,
+    ToggleGroup, ToggleButton, biz_url, dates, navigate, on_table_change,
     set_title, store, http, toast, viewport, workpeg, required,
 )
 
@@ -30,7 +31,9 @@ W = 1280            # the wide canvas, logical px; CSS scales it to fit
 H = 720
 PW = 600            # the phone canvas: the middle of the wide one
 OFF = 340           # (W - PW) / 2
-HIT = 14            # px: a tap this close to a pin selects it
+HIT = 16            # px: a tap this close to a pin's head selects it
+HEAD = 24           # px from a pin's tip up to the middle of its head
+PICKED = "#e11d48"  # the selected pin
 MIN_ZOOM = 3
 MAX_ZOOM = 18
 UP = 1.4142         # scale past this moves up a tile level
@@ -46,6 +49,7 @@ class MapPage(App):
     error = State("")
     setting_up = State(False)
     token = State("")
+    style = State("map")       # "map" or "satellite"
     zoom = State(13)           # the tile level
     scale = State(1.0)         # screen px per world px at that level
     cx = State(0.0)            # map centre in world px at the tile level
@@ -398,6 +402,8 @@ class MapPage(App):
         n = int(math.pow(2, z))
         wx = ((x % n) + n) % n             # wrap around the antimeridian
         if self.token != "":
+            if self.style == "satellite":
+                return f"https://api.mapbox.com/styles/v1/mapbox/satellite-streets-v12/tiles/256/{z}/{wx}/{y}@2x?access_token={self.token}"
             return f"https://api.mapbox.com/styles/v1/mapbox/streets-v12/tiles/256/{z}/{wx}/{y}@2x?access_token={self.token}"
         return f"https://tile.openstreetmap.org/{z}/{wx}/{y}.png"
 
@@ -440,11 +446,14 @@ class MapPage(App):
                      + H / 2)
                 if x > -40 and x < W + 40 and y > -40 and y < H + 40:
                     on = p["id"] == self.selected
+                    size = 1.3 if on else 1.0
                     marks.append({"id": p["id"], "x": x, "y": y,
-                                  "color": p["color"], "on": on})
+                                  "hy": y - HEAD * size, "size": size,
+                                  "color": PICKED if on else p["color"],
+                                  "on": on})
                     if (show_labels or on) and p["n"] > 0:
-                        labels.append({"x": x + (16 if on else 12),
-                                       "y": y,
+                        labels.append({"x": x + 14 * size + 4,
+                                       "y": y - HEAD * size,
                                        "text": "\u2605 " + p["avg_text"]})
         self.markers = marks
         self.labels = labels
@@ -517,7 +526,7 @@ class MapPage(App):
         best_d = HIT * HIT + 1
         for m in self.markers:
             dx = m["x"] - p[0]
-            dy = m["y"] - p[1]
+            dy = m["hy"] - p[1]
             d = dx * dx + dy * dy
             if d < best_d:
                 best_d = d
@@ -608,6 +617,11 @@ class MapPage(App):
     def show_guide(self):
         self.set_category("guide")
 
+    def set_style(self, value):
+        if value == "map" or value == "satellite":
+            self.style = value
+            self.layout()
+
     def edit(self):
         if len(self.sel) > 0:
             navigate(biz_url(f"/places/{self.sel['id']}"))
@@ -672,15 +686,12 @@ class MapPage(App):
 
     def body(self):
         if viewport.compact:
-            return Column(self.filters(), self.phone_map(), self.ranking(),
-                          gap=16)
+            return Column(
+                Row(Expanded(self.filters()), self.style_switch(), gap=8,
+                    align="center"),
+                self.phone_map(), self.ranking(), gap=16)
         else:
-            return Row(
-                Expanded(Column(self.filters(), self.wide_map(), gap=16)),
-                Container(self.side(), variant="card", padding=16,
-                          width=360),
-                gap=24, align="start",
-            )
+            return self.wide_map()
 
     def side(self):
         if self.selected != 0:
@@ -705,28 +716,67 @@ class MapPage(App):
             spacing=8,
         )
 
+    def style_switch(self):
+        return ToggleGroup(
+            ToggleButton(Row(Icon("map", size=16), Text("Map"), gap=4,
+                             align="center"), value="map"),
+            ToggleButton(Row(Icon("stack-2", size=16), Text("Satellite"),
+                             gap=4, align="center"), value="satellite"),
+            value=self.style, on_change=self.set_style, size="sm",
+            label="Map style",
+        )
+
     def wide_map(self):
+        # The map fills the width; the filters, the style switch and the
+        # ranking sit over it, inside the page's own layer (below the bar).
         return Column(
-            Canvas(
+            Stack(
+                Canvas(
                 *[CanvasImage(t["src"], x=t["x"], y=t["y"], w=t["s"],
                               h=t["s"]) for t in self.under],
                 *[CanvasImage(t["src"], x=t["x"], y=t["y"], w=t["s"],
                               h=t["s"]) for t in self.tiles],
-                *[Circle(x=m["x"], y=m["y"], r=18, stroke=m["color"],
-                         width=3, fill="#ffffff", opacity=0.9)
-                  for m in self.markers if m["on"]],
-                *[Circle(x=m["x"], y=m["y"], r=12 if m["on"] else 8,
-                         fill=m["color"], stroke="#ffffff", width=2)
+                *[Group(
+                    Circle(x=0, y=0, r=46, fill="rgba(225,29,72,0.14)"),
+                    Circle(x=0, y=0, r=30, fill="rgba(225,29,72,0.22)"),
+                    Circle(x=0, y=0, r=16, fill="rgba(225,29,72,0.30)"),
+                    x=m["x"], y=m["y"]) for m in self.markers if m["on"]],
+                *[Group(
+                    Ellipse(x=0, y=0, rx=7, ry=2.5, fill="rgba(0,0,0,0.35)"),
+                    Path(points=[[0, 0], [-6, -9], [-11, -16], [-13, -24],
+                                 [-11, -32], [-6, -37], [0, -38], [6, -37],
+                                 [11, -32], [13, -24], [11, -16], [6, -9]],
+                         closed=True, smooth=True, fill=m["color"],
+                         stroke="#ffffff", width=1.5),
+                    Rect(x=-7, y=-31, w=14, h=4, radius=1, fill="#ffffff"),
+                    Rect(x=-6, y=-27, w=12, h=9, fill="#ffffff"),
+                    Rect(x=-2, y=-24, w=4, h=6, fill=m["color"]),
+                    x=m["x"], y=m["y"], scale=m["size"])
                   for m in self.markers],
                 *[Rect(x=lb["x"], y=lb["y"] - 10, w=44, h=20, radius=10,
-                       fill="#ffffff", opacity=0.92) for lb in self.labels],
+                       fill="#ffffff") for lb in self.labels],
                 *[CanvasText(lb["text"], x=lb["x"] + 6, y=lb["y"] + 4,
                              fill="#92400e", font="600 12px sans-serif")
                   for lb in self.labels],
-                width=W, height=H, background="#e5e7eb",
-                on_press=self.press, on_drag=self.drag, on_click=self.tap,
-                on_move=self.move, on_wheel=self.scrolled,
-                on_double_tap=self.double,
+                    width=W, height=H, background="#1f2937",
+                    on_press=self.press, on_drag=self.drag,
+                    on_click=self.tap, on_move=self.move,
+                    on_wheel=self.scrolled, on_double_tap=self.double,
+                ),
+                Positioned(
+                    Container(self.filters(), variant="card", padding=8),
+                    top=16, left=16,
+                ),
+                Positioned(
+                    Container(self.style_switch(), variant="card", padding=4),
+                    top=16, right=16,
+                ),
+                Positioned(
+                    Container(self.side(), variant="card", padding=24,
+                              style={"height": "100%", "overflowY": "auto",
+                                     "boxSizing": "border-box"}),
+                    top=72, right=16, bottom=16, width=360,
+                ),
             ),
             self.map_footer(),
             gap=8,
@@ -739,19 +789,29 @@ class MapPage(App):
                               h=t["s"]) for t in self.under],
                 *[CanvasImage(t["src"], x=t["x"] - OFF, y=t["y"], w=t["s"],
                               h=t["s"]) for t in self.tiles],
-                *[Circle(x=m["x"] - OFF, y=m["y"], r=18, stroke=m["color"],
-                         width=3, fill="#ffffff", opacity=0.9)
-                  for m in self.markers if m["on"]],
-                *[Circle(x=m["x"] - OFF, y=m["y"], r=12 if m["on"] else 8,
-                         fill=m["color"], stroke="#ffffff", width=2)
+                *[Group(
+                    Circle(x=0, y=0, r=46, fill="rgba(225,29,72,0.14)"),
+                    Circle(x=0, y=0, r=30, fill="rgba(225,29,72,0.22)"),
+                    Circle(x=0, y=0, r=16, fill="rgba(225,29,72,0.30)"),
+                    x=m["x"] - OFF, y=m["y"]) for m in self.markers if m["on"]],
+                *[Group(
+                    Ellipse(x=0, y=0, rx=7, ry=2.5, fill="rgba(0,0,0,0.35)"),
+                    Path(points=[[0, 0], [-6, -9], [-11, -16], [-13, -24],
+                                 [-11, -32], [-6, -37], [0, -38], [6, -37],
+                                 [11, -32], [13, -24], [11, -16], [6, -9]],
+                         closed=True, smooth=True, fill=m["color"],
+                         stroke="#ffffff", width=1.5),
+                    Rect(x=-7, y=-31, w=14, h=4, radius=1, fill="#ffffff"),
+                    Rect(x=-6, y=-27, w=12, h=9, fill="#ffffff"),
+                    Rect(x=-2, y=-24, w=4, h=6, fill=m["color"]),
+                    x=m["x"] - OFF, y=m["y"], scale=m["size"])
                   for m in self.markers],
-                *[Rect(x=lb["x"] - OFF, y=lb["y"] - 10, w=44, h=20,
-                       radius=10, fill="#ffffff", opacity=0.92)
-                  for lb in self.labels],
+                *[Rect(x=lb["x"] - OFF, y=lb["y"] - 10, w=44, h=20, radius=10,
+                       fill="#ffffff") for lb in self.labels],
                 *[CanvasText(lb["text"], x=lb["x"] - OFF + 6, y=lb["y"] + 4,
                              fill="#92400e", font="600 12px sans-serif")
                   for lb in self.labels],
-                width=PW, height=H, background="#e5e7eb",
+                width=PW, height=H, background="#1f2937",
                 on_press=self.press_p, on_drag=self.drag_p,
                 on_click=self.tap_p, on_move=self.move_p,
                 on_wheel=self.scrolled, on_double_tap=self.double_p,
