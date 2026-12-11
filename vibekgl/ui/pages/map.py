@@ -115,7 +115,7 @@ class MapPage(App):
                     width=W, height=H, background="#e5e7eb",
                     on_press=self.press, on_drag=self.drag,
                 ),
-                Text("© Mapbox © OpenStreetMap contributors",
+                Text("\u00a9 Mapbox \u00a9 OpenStreetMap contributors",
                      variant="caption"),
                 gap=16,
             ),

@@ -26,3 +26,6 @@ vibekgl/ui/dist/
 __pycache__/
 vibekgl/ui/public/mapbox.json
 .venv/
+.env
+.env.*
+!.env.example
