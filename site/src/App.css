@@ -2,39 +2,6 @@
   min-height: 100vh;
 }
 
-.site-header {
-  align-items: center;
-  background: #fff;
-  border-bottom: 1px solid #e5e2dc;
-  display: flex;
-  gap: 1rem;
-  height: 4.25rem;
-  padding: 0 clamp(1.25rem, 3vw, 2.75rem);
-}
-
-.site-brand {
-  color: #1c1917;
-  font-family: var(--font-serif);
-  font-size: 1.7rem;
-  font-weight: 700;
-  letter-spacing: -0.04em;
-  line-height: 1;
-  text-decoration: none;
-}
-
-.site-header-note {
-  border-left: 1px solid #e5e2dc;
-  color: #57534e;
-  font-size: 0.85rem;
-  padding-left: 1rem;
-}
-
-.site-header-count {
-  color: #57534e;
-  font-size: 0.75rem;
-  margin-left: auto;
-}
-
 .discovery-layout {
   display: grid;
   grid-template-columns: minmax(0, 55fr) minmax(0, 45fr);
@@ -456,6 +423,8 @@
 .is-culture { --pin: #7c3a5e; }
 .is-nature { --pin: #15803d; }
 .is-guide { --pin: #2b5b84; }
+.is-supermarket { --pin: #0f766e; }
+.is-market { --pin: #be185d; }
 
 .map-legend {
   background: #ffffffed;
@@ -531,25 +500,6 @@
 }
 
 @media (max-width: 760px) {
-  .site-header {
-    gap: 0.75rem;
-    height: 3.75rem;
-    padding-inline: 1rem;
-  }
-
-  .site-brand {
-    font-size: 1.55rem;
-  }
-
-  .site-header-note {
-    font-size: 0.75rem;
-    padding-left: 0.75rem;
-  }
-
-  .site-header-count {
-    display: none;
-  }
-
   .discovery-layout {
     display: block;
     height: calc(100dvh - 3.75rem);
@@ -707,40 +657,6 @@
   overflow: hidden;
 }
 
-.site-header {
-  flex: 0 0 4.25rem;
-}
-
-.site-navigation {
-  align-items: center;
-  display: flex;
-  gap: 0.35rem;
-  margin-left: auto;
-}
-
-.nav-button {
-  align-items: center;
-  background: transparent;
-  border: 0;
-  border-bottom: 2px solid transparent;
-  color: #57534e;
-  cursor: pointer;
-  display: inline-flex;
-  font-size: 0.8rem;
-  gap: 0.45rem;
-  min-height: 2.75rem;
-  padding: 0 0.65rem;
-}
-
-.nav-button:hover,
-.nav-button.is-active {
-  color: #1c1917;
-}
-
-.nav-button.is-active {
-  border-bottom-color: #15803d;
-}
-
 .saved-count {
   align-items: center;
   background: #f1eee8;
@@ -755,7 +671,6 @@
   padding: 0 0.25rem;
 }
 
-.nav-button:focus-visible,
 .card-save-button:focus-visible,
 .saved-toggle-button:focus-visible,
 .saved-visit-main:focus-visible,
@@ -1532,25 +1447,6 @@ textarea {
 @media (max-width: 760px) {
   .app-frame {
     height: 100dvh;
-  }
-
-  .site-header {
-    flex-basis: 3.75rem;
-    padding-inline: 0.75rem;
-  }
-
-  .site-header-note {
-    display: none;
-  }
-
-  .site-navigation {
-    gap: 0.1rem;
-  }
-
-  .nav-button {
-    font-size: 0.75rem;
-    min-height: 2.6rem;
-    padding-inline: 0.5rem;
   }
 
   .discovery-layout {

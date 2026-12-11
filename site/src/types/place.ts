@@ -1,5 +1,12 @@
 /** A place as GET /public/places returns it. Hosts publish these from the peg. */
-export type ApiCategory = 'Food' | 'Artisan' | 'Culture' | 'Nature' | 'Guide'
+export type ApiCategory =
+  | 'Food'
+  | 'Artisan'
+  | 'Culture'
+  | 'Nature'
+  | 'Guide'
+  | 'Supermarket'
+  | 'Market'
 
 export interface ApiPlace {
   id: string
@@ -18,11 +25,13 @@ export interface ApiPlace {
 }
 
 export type PlaceCategory =
-  | 'Local Homes & Food'
+  | 'Food & Restaurants'
   | 'Artisans'
   | 'Culture'
   | 'Nature & Hikes'
   | 'Local Guides'
+  | 'Supermarkets'
+  | 'Local Markets'
 
 export interface Place {
   id: string

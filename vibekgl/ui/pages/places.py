@@ -56,12 +56,17 @@ class PlacesPage(App):
             await self.upgrade_table()
 
     async def upgrade_table(self):
-        """Tables made before the public photo links get those columns, and
-        the permission moves to 760 (staff read and write, guests nothing).
-        Only the owner may change a permission; others skip that part."""
+        """Tables made before the public photo links get those columns,
+        tables made before the business types get the Supermarket and
+        Market choices (appended; existing choices and rows are untouched),
+        and the permission moves to 760 (staff read and write, guests
+        nothing). Only the owner may change a permission; others skip it."""
         try:
             t = await workpeg.get_table(self.table)
             cols = t.get("columns", []) or []
+            if self.missing_choices(cols):
+                cols = self.with_business_choices(cols)
+                await workpeg.update_table(self.table, {"columns": cols})
             if not any(c for c in cols if c.get("id", "") == "photo_link_1"):
                 new_cols = [c for c in cols]
                 new_cols.append({"id": "photo_link_1",
@@ -82,6 +87,46 @@ class PlacesPage(App):
                     self.upgraded = True   # not the owner: leave it as is
         except Exception as e:
             toast(e.message, kind="warning")
+
+    def category_refs(self, cols):
+        cat = next((c for c in cols if c.get("id", "") == "category"), None)
+        if cat is None:
+            return []
+        opts = cat.get("options", {}) or {}
+        return [ch.get("ref", "") for ch in (opts.get("choices", []) or [])]
+
+    def missing_choices(self, cols):
+        refs = self.category_refs(cols)
+        if len(refs) == 0:
+            return False                   # no category column to extend
+        return not ("supermarket" in refs and "market" in refs)
+
+    def with_business_choices(self, cols):
+        """The same columns, with Supermarket and Market appended to the
+        category choices. Every other key is copied as the server sent it."""
+        refs = self.category_refs(cols)
+        out = []
+        for c in cols:
+            if c.get("id", "") == "category":
+                col = {}
+                for key in c:
+                    col[key] = c[key]
+                old = c.get("options", {}) or {}
+                opts = {}
+                for key in old:
+                    opts[key] = old[key]
+                choices = [ch for ch in (old.get("choices", []) or [])]
+                if not ("supermarket" in refs):
+                    choices.append({"ref": "supermarket",
+                                    "tag": "Supermarket"})
+                if not ("market" in refs):
+                    choices.append({"ref": "market", "tag": "Market"})
+                opts["choices"] = choices
+                col["options"] = opts
+                out.append(col)
+            else:
+                out.append(c)
+        return out
 
     async def load(self):
         try:
@@ -166,6 +211,8 @@ class PlacesPage(App):
                          {"ref": "culture", "tag": "Culture"},
                          {"ref": "nature", "tag": "Nature"},
                          {"ref": "guide", "tag": "Guide"},
+                         {"ref": "supermarket", "tag": "Supermarket"},
+                         {"ref": "market", "tag": "Market"},
                      ]}},
                     {"id": "neighborhood", "name": "Neighborhood",
                      "type": "text", "position": 5000},

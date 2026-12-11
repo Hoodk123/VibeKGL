@@ -3,6 +3,7 @@ import { Bookmark, MapPin, SlidersHorizontal, Star } from 'lucide-react'
 import { BookingDialog } from '@/components/booking-dialog'
 import { ExperienceDetailSheet } from '@/components/experience-detail-sheet'
 import { LandingPage } from '@/components/landing-page'
+import { SiteHeader } from '@/components/site-header'
 import { ApiError, fetchPlaces } from '@/lib/api'
 import { CategoryTile } from '@/components/category-tile'
 import { linkHandler, navigate, useLocation } from '@/lib/router'
@@ -17,11 +18,13 @@ const DiscoveryMap = lazy(() =>
 
 const categories = [
   'All',
-  'Local Homes & Food',
+  'Food & Restaurants',
   'Artisans',
   'Culture',
   'Nature & Hikes',
   'Local Guides',
+  'Supermarkets',
+  'Local Markets',
 ] as const
 
 type CategoryFilter = (typeof categories)[number]
@@ -245,36 +248,11 @@ function App() {
 
   return (
     <div className={`app-frame${route === 'landing' ? ' is-landing' : ''}`}>
-      <header className="site-header">
-        <a className="site-brand" href="/" aria-label="VibeKGL home" onClick={linkHandler('/')}>
-          VibeKGL
-        </a>
-        <span className="site-header-note">Rwanda, through local hosts</span>
-        <nav className="site-navigation" aria-label="Main navigation">
-          <a
-            href="/explore"
-            className={`nav-button${route === 'explore' ? ' is-active' : ''}`}
-            aria-current={route === 'explore' ? 'page' : undefined}
-            onClick={linkHandler('/explore')}
-          >
-            Explore
-          </a>
-          <a
-            href="/saved"
-            className={`nav-button${route === 'saved' ? ' is-active' : ''}`}
-            aria-current={route === 'saved' ? 'page' : undefined}
-            onClick={(event) => {
-              setDetailOpen(false)
-              linkHandler('/saved')(event)
-            }}
-          >
-            Saved visits
-            {savedExperiences.length > 0 && (
-              <span className="saved-count">{savedExperiences.length}</span>
-            )}
-          </a>
-        </nav>
-      </header>
+      <SiteHeader
+        route={route}
+        savedCount={savedExperiences.length}
+        onOpenSaved={() => setDetailOpen(false)}
+      />
 
       {storageWarning && (
         <p className="storage-warning" role="alert">

@@ -1,28 +1,31 @@
-import { useMemo, useState, type MouseEvent } from 'react'
+import { useEffect, useMemo, useState, type MouseEvent } from 'react'
 import {
   ArrowRight,
+  ArrowUpRight,
   HandCoins,
   Image as ImageIcon,
   MapPin,
   MapPinned,
+  Shapes,
+  ShoppingCart,
   Smartphone,
   Store,
   UsersRound,
+  UtensilsCrossed,
   type LucideIcon,
 } from 'lucide-react'
 import { CategoryTile } from '@/components/category-tile'
 import { HeroGlow, HeroHeadline, HostCardFrame, Marquee, RevealOnScroll } from '@/components/landing-fx'
 import { SiteImage, type ImageState } from '@/components/site-image'
-import { photoCredits } from '@/data/credits'
+import { creditGroups } from '@/data/credits'
 import { categoryLabels } from '@/lib/api'
 import { apiCategories, categoryIcons } from '@/lib/category-icons'
+import { HOST_URL } from '@/lib/links'
 import { explorePath, linkHandler } from '@/lib/router'
-import type { Place } from '@/types/place'
+import type { ApiCategory, Place } from '@/types/place'
 import '@/landing.css'
 
 const MAPBOX_TOKEN = import.meta.env.VITE_MAPBOX_TOKEN ?? ''
-// Hosts publish places from the VibeKGL workspace on Workpeg.
-const HOST_URL = import.meta.env.VITE_HOST_URL || 'https://vibekgl.workpeg.com'
 const KIGALI_STATIC_MAP =
   MAPBOX_TOKEN === ''
     ? ''
@@ -54,16 +57,76 @@ const steps: Array<{ title: string; body: string; file: string; alt: string; ico
   },
 ]
 
-const neighborhoods = [
-  { name: 'Kimihurura', file: 'nbhd-kimihurura.webp' },
-  { name: 'Nyamirambo', file: 'nbhd-nyamirambo.webp' },
-  { name: 'Kimironko', file: 'nbhd-kimironko.webp' },
+const neighborhoods = ['Kimihurura', 'Nyamirambo', 'Kimironko']
+
+interface BusinessType {
+  title: string
+  body: string
+  categories: ApiCategory[]
+  icon: LucideIcon
+  tone: string
+  photo?: { file: string; width: number; height: number; alt: string }
+}
+
+const businessTypes: BusinessType[] = [
+  {
+    title: 'Restaurants',
+    body: 'Cafés, restaurants and home cooks.',
+    categories: ['Food'],
+    icon: UtensilsCrossed,
+    tone: 'is-food',
+    photo: { file: 'cafe-interior.webp', width: 697, height: 439, alt: 'A café counter in Kigali' },
+  },
+  {
+    title: 'Supermarkets',
+    body: 'Neighborhood shops for everyday groceries.',
+    categories: ['Supermarket'],
+    icon: ShoppingCart,
+    tone: 'is-supermarket',
+  },
+  {
+    title: 'Local markets',
+    body: 'Fresh produce stalls and market vendors.',
+    categories: ['Market'],
+    icon: Store,
+    tone: 'is-market',
+    photo: { file: 'kimironko-market-800.webp', width: 800, height: 389, alt: 'Kimironko Market' },
+  },
+  {
+    title: 'Other local businesses',
+    body: 'Artisans, guides, and culture and nature hosts.',
+    categories: ['Artisan', 'Culture', 'Nature', 'Guide'],
+    icon: Shapes,
+    tone: 'is-other',
+  },
 ]
 
-function placesIn(places: Place[], neighborhood: string) {
-  const name = neighborhood.toLowerCase()
-  return places.filter((place) => place.neighborhood.toLowerCase().includes(name)).length
-}
+const businessSteps = [
+  {
+    title: 'Publish your place',
+    body: 'In Places, add your name, category, neighborhood, photos and MoMo Pay code. Press Publish places and it shows on this site’s map.',
+    file: 'peg-home.webp',
+    width: 1600,
+    height: 812,
+    caption: 'The workspace home, with Map, Bookings, Tourists and Places in the sidebar.',
+  },
+  {
+    title: 'Set a public meeting point',
+    body: 'Pin a public spot on the map, like your shop front or a café, and name it. Visitors see that meeting point, never a home address.',
+    file: 'peg-map.webp',
+    width: 1600,
+    height: 857,
+    caption: 'The Map page: each active place with its meeting point and guest ratings.',
+  },
+  {
+    title: 'Manage booking requests',
+    body: 'Collect bookings to bring visitors’ requests into Bookings. Mark a visit visited or no-show, cancel it, or record a refund.',
+    file: 'peg-bookings.webp',
+    width: 1600,
+    height: 869,
+    caption: 'Bookings, filtered by upcoming, visited, no-show and cancelled.',
+  },
+]
 
 function plural(count: number, word: string) {
   return `${count} ${word}${count === 1 ? '' : 's'}`
@@ -89,13 +152,15 @@ const differences = [
 
 type LoadState = 'loading' | 'ready' | 'error'
 
-function scrollToHowItWorks(event: MouseEvent<HTMLAnchorElement>) {
-  const target = document.getElementById('how-it-works')
-  if (!target) return
-  event.preventDefault()
-  const reduceMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches
-  target.scrollIntoView({ behavior: reduceMotion ? 'auto' : 'smooth', block: 'start' })
-  target.focus({ preventScroll: true })
+function scrollToSection(id: string) {
+  return (event: MouseEvent<HTMLAnchorElement>) => {
+    const target = document.getElementById(id)
+    if (!target) return
+    event.preventDefault()
+    const reduceMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches
+    target.scrollIntoView({ behavior: reduceMotion ? 'auto' : 'smooth', block: 'start' })
+    target.focus({ preventScroll: true })
+  }
 }
 
 function HeroFallback({ heroPlace }: { heroPlace: Place | null }) {
@@ -143,34 +208,48 @@ function HeroFallback({ heroPlace }: { heroPlace: Place | null }) {
   )
 }
 
-/** hero-1..3 from public/img; without hero-1, a host photo or the calm Kigali map panel. */
+/** Our own Kigali photos; if the main one is missing, a host photo or the calm Kigali map panel. */
 function HeroVisual({ heroPlace }: { heroPlace: Place | null }) {
   const [mainState, setMainState] = useState<ImageState>('loading')
   return (
     <div className={`landing-hero-gallery${mainState === 'loaded' ? ' has-gallery' : ''}`}>
-      <SiteImage
-        file="hero-1.webp"
-        alt="Kigali, seen with a local host"
-        icon={ImageIcon}
-        className="landing-hero-main"
-        priority
-        onStateChange={setMainState}
-        fallback={
-          <HeroFallback key={heroPlace?.id ?? 'panel'} heroPlace={heroPlace} />
-        }
-      />
+      <figure className="landing-hero-main">
+        <SiteImage
+          file="kimironko-market.webp"
+          srcSet="/img/kimironko-market-800.webp 800w, /img/kimironko-market.webp 1344w"
+          sizes="(min-width: 960px) 36vw, 100vw"
+          width={1344}
+          height={653}
+          alt="Kimironko Market"
+          icon={ImageIcon}
+          className="landing-hero-photo"
+          priority
+          onStateChange={setMainState}
+          fallback={<HeroFallback key={heroPlace?.id ?? 'panel'} heroPlace={heroPlace} />}
+        />
+        {mainState === 'loaded' && (
+          <figcaption className="landing-photo-tag">
+            <MapPin aria-hidden="true" size={13} />
+            Kimironko Market
+          </figcaption>
+        )}
+      </figure>
       {mainState === 'loaded' && (
         <>
           <SiteImage
-            file="hero-2.webp"
-            alt="A street in Kigali"
+            file="nyamirambo-street-cafes.webp"
+            width={499}
+            height={313}
+            alt="A street café in Nyamirambo"
             icon={MapPinned}
             className="landing-hero-side"
           />
           <SiteImage
-            file="hero-3.webp"
-            alt="A local host at work in Kigali"
-            icon={UsersRound}
+            file="kozo-kimihurura.webp"
+            width={294}
+            height={220}
+            alt="Kozo restaurant in Kimihurura"
+            icon={UtensilsCrossed}
             className="landing-hero-side"
           />
         </>
@@ -251,24 +330,36 @@ function FeaturedHosts({ places, loadState }: { places: Place[]; loadState: Load
   )
 }
 
-function NeighborhoodCards({ places, loadState }: { places: Place[]; loadState: LoadState }) {
+function BusinessTiles({ places, loadState }: { places: Place[]; loadState: LoadState }) {
   return (
-    <ul className="landing-neighborhoods">
-      {neighborhoods.map(({ name, file }) => {
-        const count = placesIn(places, name)
+    <ul className="landing-businesses">
+      {businessTypes.map(({ title, body, categories, icon: Icon, tone, photo }) => {
+        const count = places.filter((place) => categories.includes(place.apiCategory)).length
         return (
-          <li key={name}>
-            <a className="landing-neighborhood" href="/explore" onClick={linkHandler('/explore')}>
-              <SiteImage
-                file={file}
-                alt={`${name}, a neighborhood of Kigali`}
-                icon={MapPinned}
-                className="landing-neighborhood-photo"
-              />
-              <span className="landing-neighborhood-copy">
-                <strong>{name}</strong>
+          <li key={title}>
+            <a className={`landing-business ${tone}`} href="/explore" onClick={linkHandler('/explore')}>
+              {photo ? (
+                <SiteImage
+                  file={photo.file}
+                  width={photo.width}
+                  height={photo.height}
+                  alt={photo.alt}
+                  icon={Icon}
+                  className="landing-business-photo"
+                />
+              ) : (
+                <span className="landing-business-photo landing-business-icon" aria-hidden="true">
+                  <Icon size={30} strokeWidth={1.6} />
+                </span>
+              )}
+              <span className="landing-business-copy">
+                <strong>{title}</strong>
+                <span>{body}</span>
+                {/* A number only when that kind of place is really on the map. */}
                 {loadState === 'ready' && (
-                  <span>{count === 0 ? 'No places listed yet' : `${plural(count, 'place')} listed`}</span>
+                  <span className="landing-business-count">
+                    {count > 0 ? `${plural(count, 'place')} on the map` : 'Not on the map yet'}
+                  </span>
                 )}
               </span>
             </a>
@@ -279,9 +370,42 @@ function NeighborhoodCards({ places, loadState }: { places: Place[]; loadState: 
   )
 }
 
+function BusinessSteps() {
+  return (
+    <ol className="landing-biz-steps">
+      {businessSteps.map((step, index) => (
+        <li key={step.title}>
+          <RevealOnScroll index={0}>
+            <div className="landing-biz-step">
+              <figure className="landing-biz-shot">
+                <SiteImage
+                  file={step.file}
+                  width={step.width}
+                  height={step.height}
+                  alt={step.caption}
+                  icon={Store}
+                  className="landing-biz-image"
+                />
+                <figcaption>{step.caption}</figcaption>
+              </figure>
+              <div className="landing-biz-copy">
+                <span className="landing-step-number" aria-hidden="true">
+                  {index + 1}
+                </span>
+                <h3>{step.title}</h3>
+                <p>{step.body}</p>
+              </div>
+            </div>
+          </RevealOnScroll>
+        </li>
+      ))}
+    </ol>
+  )
+}
+
 function useMarqueeItems(places: Place[]) {
   return useMemo(() => {
-    const names = new Set(neighborhoods.map((item) => item.name))
+    const names = new Set(neighborhoods)
     places.forEach((place) => {
       const name = place.neighborhood.split(',')[0].trim()
       if (name !== '' && name !== 'Kigali') names.add(name)
@@ -319,6 +443,12 @@ export function LandingPage({ places, loadState }: { places: Place[]; loadState:
   const heroPlace = places.find((place) => place.photos.length > 0) ?? null
   const marqueeItems = useMarqueeItems(places)
 
+  // A link such as /#for-businesses: the section exists only after this renders.
+  useEffect(() => {
+    const id = window.location.hash.slice(1)
+    if (id !== '') document.getElementById(id)?.scrollIntoView({ block: 'start' })
+  }, [])
+
   return (
     <main className="landing">
       <section className="landing-hero" aria-labelledby="landing-title">
@@ -337,7 +467,7 @@ export function LandingPage({ places, loadState }: { places: Place[]; loadState:
               Explore Kigali
               <ArrowRight aria-hidden="true" size={17} />
             </a>
-            <a className="landing-text-link" href="#how-it-works" onClick={scrollToHowItWorks}>
+            <a className="landing-text-link" href="#how-it-works" onClick={scrollToSection('how-it-works')}>
               How it works
             </a>
           </div>
@@ -406,69 +536,122 @@ export function LandingPage({ places, loadState }: { places: Place[]; loadState:
         <FeaturedHosts places={places} loadState={loadState} />
       </section>
 
-      <section className="landing-section" aria-labelledby="neighborhoods-title">
+      <section
+        className="landing-section"
+        id="businesses"
+        tabIndex={-1}
+        aria-labelledby="businesses-title"
+      >
         <div className="landing-section-heading">
-          <h2 id="neighborhoods-title">Start with a neighborhood</h2>
+          <h2 id="businesses-title">Businesses we work with</h2>
           <a href="/explore" onClick={linkHandler('/explore')}>
             Open the map
           </a>
         </div>
-        <NeighborhoodCards places={places} loadState={loadState} />
+        <BusinessTiles places={places} loadState={loadState} />
       </section>
 
-      <section className="landing-section" aria-labelledby="hosts-title">
+      <section
+        className="landing-section is-linen"
+        id="for-businesses"
+        tabIndex={-1}
+        aria-labelledby="for-businesses-title"
+      >
+        <div className="landing-section-heading">
+          <h2 id="for-businesses-title">How it works for businesses</h2>
+          <p className="landing-section-note">Screenshots of the VibeKGL workspace, with sample data.</p>
+        </div>
+        <BusinessSteps />
         <div className="landing-for-hosts">
           <Store aria-hidden="true" size={22} />
           <div>
-            <h2 id="hosts-title">Run a local business in Kigali? List it here.</h2>
+            <h3 id="hosts-title">Run a local business in Kigali? List it here.</h3>
             <p>
-              Publish your place, choose a public meeting point and add your MoMo pay code.
-              Visitors’ requests arrive in your VibeKGL workspace.
+              Publish your place, pin a public meeting point and add your MoMo Pay code.
+              Visitors’ requests arrive in your VibeKGL workspace, and they pay you directly.
             </p>
           </div>
-          <a className="landing-secondary" href={HOST_URL} target="_blank" rel="noreferrer">
-            List your place
+          <a className="landing-primary" href={HOST_URL} target="_blank" rel="noreferrer">
+            List your business
+            <ArrowUpRight aria-hidden="true" size={16} />
           </a>
         </div>
       </section>
 
       <footer className="landing-footer">
-        <div>
-          <span className="landing-footer-brand">VibeKGL</span>
-          <p>Rwanda, through local hosts.</p>
-        </div>
-        <nav aria-label="Footer">
-          <a href="/explore" onClick={linkHandler('/explore')}>
-            Explore
-          </a>
-          <a href="/saved" onClick={linkHandler('/saved')}>
-            Saved visits
-          </a>
-          <a href={HOST_URL} target="_blank" rel="noreferrer">
-            For hosts
-          </a>
-        </nav>
-        <p className="landing-footer-note">
-          Pins show public meeting points, not host addresses.
-        </p>
-        {photoCredits.length > 0 && (
-          <p className="landing-footer-note landing-credits">
-            Photo credits:{' '}
-            {photoCredits.map((credit, index) => (
-              <span key={credit.file}>
-                {index > 0 && ' · '}
-                {credit.url ? (
-                  <a href={credit.url} target="_blank" rel="noreferrer">
-                    {credit.author}
+        <div className="landing-footer-top">
+          <div className="landing-footer-intro">
+            <p className="landing-footer-brand">VibeKGL</p>
+            <p>Kigali through local hosts, and the businesses they run.</p>
+          </div>
+          <nav className="landing-footer-columns" aria-label="Footer">
+            <div>
+              <h2>Visit</h2>
+              <ul>
+                <li>
+                  <a href="/explore" onClick={linkHandler('/explore')}>
+                    Explore the map
                   </a>
-                ) : (
-                  credit.author
-                )}
-                , {credit.source} ({credit.license})
-              </span>
-            ))}
-          </p>
-        )}
+                </li>
+                <li>
+                  <a href="/saved" onClick={linkHandler('/saved')}>
+                    Saved visits
+                  </a>
+                </li>
+                <li>
+                  <a href="#how-it-works" onClick={scrollToSection('how-it-works')}>
+                    How it works
+                  </a>
+                </li>
+              </ul>
+            </div>
+            <div>
+              <h2>Businesses</h2>
+              <ul>
+                <li>
+                  <a href="#businesses" onClick={scrollToSection('businesses')}>
+                    Businesses we work with
+                  </a>
+                </li>
+                <li>
+                  <a href="#for-businesses" onClick={scrollToSection('for-businesses')}>
+                    How it works for businesses
+                  </a>
+                </li>
+                <li>
+                  <a href={HOST_URL} target="_blank" rel="noreferrer">
+                    List your business
+                  </a>
+                </li>
+              </ul>
+            </div>
+          </nav>
+        </div>
+        <div className="landing-footer-notes">
+          <p>Pins show public meeting points, not host addresses.</p>
+          {creditGroups().length > 0 && (
+            <p className="landing-credits">
+              Photo credits:{' '}
+              {creditGroups().map((credit, index) => (
+                <span key={credit.author}>
+                  {index > 0 && ' · '}
+                  {credit.url ? (
+                    <a href={credit.url} target="_blank" rel="noreferrer">
+                      {credit.author}
+                    </a>
+                  ) : (
+                    credit.author
+                  )}{' '}
+                  ({credit.source}
+                  {credit.license ? `, ${credit.license}` : ''})
+                </span>
+              ))}
+            </p>
+          )}
+        </div>
+        <p className="landing-wordmark" aria-hidden="true">
+          VibeKGL
+        </p>
       </footer>
     </main>
   )

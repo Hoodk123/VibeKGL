@@ -36,11 +36,14 @@ Pages: `/` is the landing story, `/explore` the map and list, `/saved` saved
 visits. A static host must serve `index.html` for those paths (SPA fallback).
 Optionally set `VITE_HOST_URL` to change where the "For hosts" links point.
 
-Landing photos are read from `public/img/` (`hero-1..3.webp`, `step-1..3.webp`,
-`nbhd-kimihurura.webp`, `nbhd-nyamirambo.webp`, `nbhd-kimironko.webp`). A missing
-file shows a warm-paper tile with an icon. List each photo's author, source,
-licence and alt text in `src/data/credits.ts`; the footer credits line shows only
-those entries. Landing effects (React Bits, in `src/components/fx/`) load after
+Landing photos live in `public/img/` as `.webp`, at most 1600px wide: our own
+Kigali photos (`kimironko-market*.webp`, `nyamirambo-street-cafes.webp`,
+`kozo-kimihurura.webp`, `cafe-interior.webp`) and workspace screenshots
+(`peg-*.webp`, sample data). `step-1..3.webp` are optional slots. A missing file
+shows a warm-paper tile with an icon. Each photo's author, source and alt text
+live in `src/data/credits.ts`, which feeds the footer's "Photo credits" line.
+"Businesses we work with" counts come from `GET /public/places` and show a number
+only for categories that have places. Landing effects (React Bits, in `src/components/fx/`) load after
 the page is idle and stay static when the visitor prefers reduced motion.
 
 Quality checks:

@@ -12,6 +12,12 @@ interface SiteImageProps {
   icon: LucideIcon
   className?: string
   priority?: boolean
+  /** Smaller copies in public/img/, for example 'photo-800.webp 800w'. */
+  srcSet?: string
+  sizes?: string
+  /** The file's own size, so the browser knows its shape before it loads. */
+  width?: number
+  height?: number
   /** Rendered instead of the icon tile when the file is missing. */
   fallback?: ReactNode
   onStateChange?: (state: ImageState) => void
@@ -28,6 +34,10 @@ export function SiteImage({
   icon: Icon,
   className = '',
   priority = false,
+  srcSet,
+  sizes,
+  width,
+  height,
   fallback,
   onStateChange,
 }: SiteImageProps) {
@@ -40,13 +50,21 @@ export function SiteImage({
   if (state === 'missing' && fallback !== undefined) return <>{fallback}</>
 
   return (
-    <div className={`site-image ${className}`.trim()} data-state={state}>
+    <div
+      className={`site-image ${className}`.trim()}
+      data-state={state}
+      data-priority={priority ? '' : undefined}
+    >
       <div className="site-image-tile" aria-hidden="true">
         <Icon size={26} strokeWidth={1.6} />
       </div>
       {state !== 'missing' && (
         <img
           src={`/img/${file}`}
+          srcSet={srcSet}
+          sizes={sizes}
+          width={width}
+          height={height}
           alt={creditFor(file)?.alt ?? alt}
           loading={priority ? 'eager' : 'lazy'}
           fetchPriority={priority ? 'high' : 'auto'}
