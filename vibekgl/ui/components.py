@@ -163,3 +163,29 @@ class CountrySelect(Component):
             value=self.value, on_change=self.on_change,
             label="Country", placeholder="Choose a country",
         )
+
+
+class StatCard(Component):
+    """One headline number on the dashboard: an icon, a label, the value
+    and a line saying what it counts."""
+
+    def __init__(self, icon, label, value, detail):
+        self.icon = icon
+        self.label = label
+        self.value = value
+        self.detail = detail
+
+    def build(self):
+        return Container(
+            Column(
+                Row(
+                    Icon(self.icon, size=16),
+                    Text(self.label, variant="label"),
+                    gap=8, align="center",
+                ),
+                Text(self.value, variant="title"),
+                Text(self.detail, variant="caption"),
+                gap=8,
+            ),
+            variant="card", padding=24, width=240,
+        )
