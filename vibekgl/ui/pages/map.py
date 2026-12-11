@@ -92,6 +92,8 @@ class MapPage(App):
         {"label": "Culture", "color": "#0891b2"},
         {"label": "Nature", "color": "#16a34a"},
         {"label": "Guide", "color": "#2563eb"},
+        {"label": "Supermarket", "color": "#0f766e"},
+        {"label": "Market", "color": "#be185d"},
     ])
 
     async def on_mount(self):
@@ -164,6 +166,10 @@ class MapPage(App):
             return "Nature"
         elif category == "guide":
             return "Guide"
+        elif category == "supermarket":
+            return "Supermarket"
+        elif category == "market":
+            return "Market"
         return "Other"
 
     def color_for(self, category):
@@ -177,6 +183,10 @@ class MapPage(App):
             return "#16a34a"
         elif category == "guide":
             return "#2563eb"
+        elif category == "supermarket":
+            return "#0f766e"
+        elif category == "market":
+            return "#be185d"
         return "#6b7280"
 
     def compute(self):
@@ -628,6 +638,12 @@ class MapPage(App):
     def show_guide(self):
         self.set_category("guide")
 
+    def show_supermarket(self):
+        self.set_category("supermarket")
+
+    def show_market(self):
+        self.set_category("market")
+
     def set_style(self, value):
         if value == "map" or value == "satellite":
             self.style = value
@@ -747,6 +763,10 @@ class MapPage(App):
                  on_click=self.show_nature),
             Pill("Guide", selected=self.category == "guide",
                  on_click=self.show_guide),
+            Pill("Supermarket", selected=self.category == "supermarket",
+                 on_click=self.show_supermarket),
+            Pill("Market", selected=self.category == "market",
+                 on_click=self.show_market),
             spacing=8,
         )
 
