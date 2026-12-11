@@ -39,6 +39,10 @@ MAX_ZOOM = 18
 UP = 1.4142         # scale past this moves up a tile level
 DOWN = 0.7071       # and below this, down one
 BOARD = 20          # places listed in the ranking
+# The wide map keeps W:H = 16:9, so in its query box 1cqw of width is
+# 0.5625cqw of height: 31cqw is about 55% of the map's height.
+PANEL_MAX = "31cqw"
+CARD_MAX = "calc(56.25cqw - 104px)"   # the map's height minus the top bar
 
 
 class MapPage(App):
@@ -72,6 +76,8 @@ class MapPage(App):
     category = State("all")
     found = State("")
     selected = State(0)
+    panel_open = State(True)   # the comparison panel; closed on phones
+    shown_count = State(0)     # places in the chosen category
     sel = State({})
     sel_reviews = State([])
     reviewing = State(False)
@@ -92,6 +98,7 @@ class MapPage(App):
         store.page_title = "Map"
         set_title("Map")
         on_table_change(self.changed)      # register BEFORE the first await
+        self.panel_open = not viewport.compact
         self.cx = self.lng_x(30.0750, self.zoom)
         self.cy = self.lat_y(-1.9500, self.zoom)
         self.layout()
@@ -282,6 +289,7 @@ class MapPage(App):
         shown = [p for p in self.places
                  if self.category == "all" or p["category"] == self.category]
         self.board = shown[:BOARD]
+        self.shown_count = len(shown)
         self.ranked = len([p for p in shown if p["n"] > 0])
 
     def refresh_selected(self):
@@ -565,6 +573,9 @@ class MapPage(App):
         self.refresh_selected()
         self.layout()
 
+    def toggle_panel(self):
+        self.panel_open = not self.panel_open
+
     def pick(self, place_id):
         self.select(place_id)
         self.center_on()
@@ -689,15 +700,38 @@ class MapPage(App):
             return Column(
                 Row(Expanded(self.filters()), self.style_switch(), gap=8,
                     align="center"),
-                self.phone_map(), self.ranking(), gap=16)
+                self.phone_map(), self.compare(), gap=16)
         else:
             return self.wide_map()
 
-    def side(self):
-        if self.selected != 0:
-            return self.details()
+    def compare(self):
+        """The comparison, or the pill that brings it back."""
+        if self.panel_open:
+            return Container(self.ranking(), variant="card", padding=16,
+                             style={"maxHeight": PANEL_MAX,
+                                    "overflowY": "auto",
+                                    "boxSizing": "border-box",
+                                    "@compact": {"maxHeight": "none"}})
         else:
-            return self.ranking()
+            return Container(
+                Button(f"Compare places ({self.shown_count})",
+                       icon="chevron-down", variant="ghost-gray", size="sm",
+                       aria_label="Show how places compare",
+                       on_click=self.toggle_panel),
+                variant="card", padding=4,
+                style={"borderRadius": "var(--radius-lg)"},
+            )
+
+    def pin_card(self):
+        """The selected pin, bottom-left over the map. Its height stops
+        below the filters and the style switch, so it never covers them."""
+        if len(self.sel) == 0:
+            return Spacer()
+        else:
+            return Container(self.pin_body(), variant="card", padding=16,
+                             style={"maxHeight": CARD_MAX,
+                                    "overflowY": "auto",
+                                    "boxSizing": "border-box"})
 
     def filters(self):
         return Wrap(
@@ -730,7 +764,7 @@ class MapPage(App):
         # The map fills the width; the filters, the style switch and the
         # ranking sit over it, inside the page's own layer (below the bar).
         return Column(
-            Stack(
+            Container(Stack(
                 Canvas(
                 *[CanvasImage(t["src"], x=t["x"], y=t["y"], w=t["s"],
                               h=t["s"]) for t in self.under],
@@ -771,13 +805,9 @@ class MapPage(App):
                     Container(self.style_switch(), variant="card", padding=4),
                     top=16, right=16,
                 ),
-                Positioned(
-                    Container(self.side(), variant="card", padding=24,
-                              style={"height": "100%", "overflowY": "auto",
-                                     "boxSizing": "border-box"}),
-                    top=72, right=16, bottom=16, width=360,
-                ),
-            ),
+                Positioned(self.compare(), top=72, right=16),
+                Positioned(self.pin_card(), bottom=16, left=16, width=340),
+            ), query=True),
             self.map_footer(),
             gap=8,
         )
@@ -842,33 +872,64 @@ class MapPage(App):
             Row(
                 Icon("trophy", size=20),
                 Expanded(Text("How places compare", variant="heading")),
+                Button("", icon="chevron-up", variant="ghost-gray", size="sm",
+                       aria_label="Hide how places compare",
+                       on_click=self.toggle_panel),
                 gap=8, align="center",
             ),
             Select(options=self.options, value=self.found,
                    on_change=self.find, placeholder="Find a place"),
             self.reviews_setup(),
-            Text("No guest has rated a place here yet.", variant="muted",
-                 visible=self.rtable != "" and self.ranked == 0
-                 and len(self.board) > 0),
-            Text("No places in this category yet.", variant="muted",
-                 visible=len(self.board) == 0),
-            *[Row(
-                Text(f"{b['rank']}", variant="caption", weight="semibold"),
-                Expanded(Column(
-                    Button(b["name"], variant="link-gray",
-                           on_click=lambda: self.pick(b["id"])),
-                    Row(Stars(b["icons"]),
-                        Text(b["score_text"], variant="caption"),
-                        gap=8, align="center"),
-                    gap=4,
-                )),
-                CategoryTag(b["category"]),
-                gap=8, align="center",
-            ) for b in self.board],
-            Text(f"Showing the top {len(self.board)}.", variant="caption",
-                 visible=len(self.board) == BOARD),
-            gap=16,
+            self.board_body(),
+            gap=12,
         )
+
+    def board_body(self):
+        if len(self.board) == 0:
+            return Text("No places in this category yet.", variant="muted")
+        elif len(self.board) == 1:
+            # One place: nothing to rank, so show it on its own.
+            return Column(*[Container(
+                Column(
+                    Row(
+                        Expanded(Button(b["name"], variant="link-gray",
+                                        on_click=lambda: self.pick(b["id"]))),
+                        CategoryTag(b["category"]),
+                        gap=8, align="center",
+                    ),
+                    Row(Stars(b["icons"]),
+                        Text(b["avg_text"], variant="caption"),
+                        gap=8, align="center", visible=b["n"] > 0),
+                    Text("No reviews yet", variant="caption",
+                         visible=b["n"] == 0),
+                    gap=8,
+                ),
+                variant="card", padding=12,
+            ) for b in self.board])
+        else:
+            return Column(
+                Text("No guest has rated a place here yet.", variant="muted",
+                     visible=self.rtable != "" and self.ranked == 0,
+                     style={"whiteSpace": "nowrap", "overflow": "hidden",
+                            "textOverflow": "ellipsis"}),
+                *[Row(
+                    Text(f"{b['rank']}", variant="caption",
+                         weight="semibold"),
+                    Expanded(Column(
+                        Button(b["name"], variant="link-gray",
+                               on_click=lambda: self.pick(b["id"])),
+                        Row(Stars(b["icons"]),
+                            Text(b["score_text"], variant="caption"),
+                            gap=8, align="center"),
+                        gap=4,
+                    )),
+                    CategoryTag(b["category"]),
+                    gap=8, align="center",
+                ) for b in self.board],
+                Text(f"Showing the top {len(self.board)}.", variant="caption",
+                     visible=len(self.board) == BOARD),
+                gap=12,
+            )
 
     def reviews_setup(self):
         if self.rtable != "" or self.needs_setup or self.loading:
@@ -959,6 +1020,48 @@ class MapPage(App):
                 ) for rv in self.sel_reviews],
                 gap=16,
             )
+
+    def pin_body(self):
+        return Column(
+            Row(
+                Expanded(Text(self.sel["name"], weight="semibold")),
+                CategoryTag(self.sel["category"]),
+                Button("", icon="x", aria_label="Close", variant="ghost-gray",
+                       size="sm", on_click=self.close_panel),
+                gap=8, align="center",
+            ),
+            Row(Stars(self.sel["icons"]),
+                Text(self.sel["score_text"], variant="caption"),
+                gap=8, align="center"),
+            Text(self.sel["rank_text"], variant="caption", weight="medium",
+                 visible=self.sel["rank_text"] != ""),
+            Row(Icon("flag", size=16),
+                Expanded(Text("Meet at " + self.sel["meeting_point"],
+                              variant="caption")),
+                gap=8, align="center",
+                visible=self.sel["meeting_point"] != ""),
+            Wrap(
+                Button("Rate", icon="star", size="sm",
+                       on_click=self.open_review,
+                       visible=self.rtable != ""),
+                Button("Edit", icon="pencil", variant="outline-gray",
+                       size="sm", on_click=self.edit),
+                Button("Center", icon="current-location",
+                       variant="outline-gray", size="sm",
+                       on_click=self.center_on),
+                spacing=8,
+            ),
+            *[Column(
+                Row(Stars(rv["icons"]),
+                    Expanded(Text(rv["who"], variant="caption",
+                                  weight="medium")),
+                    gap=8, align="center"),
+                Text(rv["comment"], variant="caption",
+                     visible=rv["comment"] != ""),
+                gap=4,
+            ) for rv in self.sel_reviews],
+            gap=10,
+        )
 
     def review_button(self):
         if self.r_saving:
