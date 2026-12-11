@@ -4,18 +4,9 @@ VibeKGL is a local discovery and smart tourism experience for Kigali, Rwanda.
 It connects visitors with local hosts, artisans, food experiences, nature guides,
 and neighborhood stories.
 
-## Project status
-
-This repository currently contains a visual and interaction mockup for exploration.
-It is not the production MVP.
-
-The real MVP will be built in Workpeg SDK. It should preserve the strongest parts of
-the mockup while replacing fixture data and design-only flows with real, verified
-providers and approved product integrations.
-
 ## Mockup branch
 
-The `mockup` branch contains the React and MapLibre prototype. It includes:
+The `mockup` branch contains the interactive React and MapLibre prototype. It includes:
 
 - Category and price discovery
 - Map/list split view
@@ -26,6 +17,20 @@ The `mockup` branch contains the React and MapLibre prototype. It includes:
 
 Demo listings, ratings, reviews, prices, host names, and photos are fixtures.
 Map pins represent approximate public places, not host addresses.
+
+## Run the mockup locally
+
+```sh
+npm install
+npm run dev
+```
+
+Quality checks:
+
+```sh
+npm run build
+npm run lint
+```
 
 ## Product direction
 
