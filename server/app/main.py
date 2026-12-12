@@ -148,7 +148,9 @@ def auth_finish(body: FinishBody, request: Request):
 
 @app.post("/api/v1/auth/dev-sign-in")
 def auth_dev(body: DevBody, request: Request):
-    if not security.allow(f"dev:{_client_ip(request)}", 10):
+    # X-Forwarded-For can be forged, so the per-IP limit alone does not stop
+    # guessing the dev code from many fake IPs: cap attempts across all IPs too.
+    if not security.allow(f"dev:{_client_ip(request)}", 10) or not security.allow("dev:all", 30):
         return problem(429, "slow-down", "Too many sign-in attempts.")
     try:
         if not SAFE_ID.match(body.business):

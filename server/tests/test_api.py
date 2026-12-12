@@ -182,3 +182,13 @@ def test_health_names_the_store():
     for path in ("/healthz", "/api/v1/health"):
         body = c.get(path).json()
         assert body["ok"] is True and body["storage"] in ("sqlite", "postgres")
+
+
+def test_dev_signin_capped_across_forged_ips():
+    from app import security
+    security._hits.clear()
+    codes = [c.post("/api/v1/auth/dev-sign-in", json={"code": "wrong", "business": "biz1"},
+                    headers={**PEG, "X-Forwarded-For": f"10.0.0.{i}"}).status_code
+             for i in range(40)]
+    assert codes.count(429) >= 10
+    security._hits.clear()
