@@ -52,26 +52,52 @@ def read_token(token: str):
 
 
 # --------------------------------------------------------------- sign-in
+class NotConfigured(Exception):
+    """Sign in with Workpeg has no redirect URI on this server yet."""
+
+
+class WorkpegRefused(Exception):
+    """Workpeg would not park the sign-in (usually: client not registered)."""
+
+
+def workpeg_configured() -> bool:
+    return bool(os.environ.get("WORKPEG_REDIRECT_URI", "").strip())
+
+
+def dev_enabled() -> bool:
+    return bool(os.environ.get("VIBEKGL_DEV_SIGNIN_CODE", ""))
+
+
 def _auth():
     from workpeg.auth import WorkpegAuth
+    if not workpeg_configured():
+        raise NotConfigured()
     return WorkpegAuth(
         client_id=os.environ.get("WORKPEG_CLIENT_ID", "vibekgl"),
         client_secret=os.environ.get("WORKPEG_CLIENT_SECRET", ""),
-        redirect_uri=os.environ["WORKPEG_REDIRECT_URI"],
+        redirect_uri=os.environ["WORKPEG_REDIRECT_URI"].strip(),
         issuer=os.environ.get("WORKPEG_ISSUER", "https://api.workpeg.com"),
-        timeout=4)
+        timeout=8)
 
 
-def signin_start() -> dict:
-    """Make the authorize hop server-side (redirects off) and park the secrets."""
+def signin_start(business: str) -> dict:
+    """Make the authorize hop server-side (redirects off) and park the secrets.
+
+    The sign-in is bound to the business the peg is open in: finishing it as
+    any other business is refused, so a token always matches the workspace
+    the person was working in.
+    """
     begun = _auth().begin()
-    hop = requests.get(begun.url, allow_redirects=False, timeout=4)
+    try:
+        hop = requests.get(begun.url, allow_redirects=False, timeout=8)
+    except requests.RequestException as exc:
+        raise WorkpegRefused("Workpeg did not answer") from exc
     location = urlparse(hop.headers.get("Location", ""))
     request_id = parse_qs(location.query).get("request", [""])[0]
     if not request_id:
-        raise PermissionError("authorize hop gave no request id (is the client registered?)")
+        raise WorkpegRefused("authorize hop gave no request id (is the client registered?)")
     binding = secrets.token_urlsafe(32)
-    store.park_signin(digest(binding), begun.state, begun.code_verifier, begun.nonce)
+    store.park_signin(digest(binding), begun.state, begun.code_verifier, begun.nonce, business)
     return {"requestId": request_id, "binding": binding}
 
 
@@ -82,15 +108,18 @@ def signin_finish(code: str, state: str, binding: str) -> dict:
         raise PermissionError("unknown, used or expired sign-in")
     start = SignInStart(url="", state=parked["state"],
                         code_verifier=parked["code_verifier"], nonce=parked["nonce"])
-    identity = _auth().complete(code=code, state=state, start=start)
-    if identity.role == "guest":
-        raise PermissionError("guests do not manage places")
+    identity = _auth().complete(code=code, state=state, start=start,
+                                expected_business_id=parked["business"] or "")
+    if identity.role in ("", "guest") or not identity.business_id or not identity.subject:
+        raise PermissionError("only staff of the business manage its places")
     store.upsert_member(identity.business_id, identity.subject, identity.business_name)
-    return {"token": mint_token(identity.business_id, identity.subject), "expiresIn": TOKEN_TTL}
+    return {"token": mint_token(identity.business_id, identity.subject), "expiresIn": TOKEN_TTL,
+            "business": identity.business_name}
 
 
 def dev_signin(code: str, business: str) -> dict:
-    """Development only, until the Workpeg client is registered."""
+    """Development only, until the Workpeg client is registered.
+    Leave VIBEKGL_DEV_SIGNIN_CODE empty in production: it trusts the business id sent."""
     expected = os.environ.get("VIBEKGL_DEV_SIGNIN_CODE", "")
     if not expected or not hmac.compare_digest(code, expected) or not business:
         raise PermissionError("dev sign-in disabled or wrong code")

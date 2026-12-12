@@ -7,6 +7,9 @@
   NODE_VERSION = "20"
   # The site calls its own origin; the proxy rule below forwards to the Render API.
   VITE_API_URL = "/api/v1"
+  # Where "List your place" sends businesses: the VibeKGL peg on Workpeg.
+  # The dev install until the peg is released at https://vibekgl.workpeg.com.
+  VITE_HOST_URL = "https://vibekgl.dev.workpeg.com"
 
 # Proxy the API through Netlify. Browsers then only talk to this site, so the
 # API works on networks that cannot resolve *.onrender.com, and needs no CORS.

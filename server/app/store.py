@@ -38,7 +38,8 @@ CREATE TABLE IF NOT EXISTS signins (
     code_verifier TEXT NOT NULL,
     nonce TEXT NOT NULL,
     expires_at REAL NOT NULL,
-    used_at REAL
+    used_at REAL,
+    business TEXT NOT NULL DEFAULT ''
 );
 CREATE TABLE IF NOT EXISTS members (
     business TEXT NOT NULL,
@@ -57,6 +58,11 @@ def db():
                                 check_same_thread=False)
         _conn.row_factory = sqlite3.Row
         _conn.executescript(SCHEMA)
+        # Databases made before sign-ins were bound to a business.
+        cols = {r["name"] for r in _conn.execute("PRAGMA table_info(signins)")}
+        if "business" not in cols:
+            _conn.execute("ALTER TABLE signins ADD COLUMN business TEXT NOT NULL DEFAULT ''")
+            _conn.commit()
     return _conn
 
 
@@ -152,11 +158,13 @@ def purge_old(days: int = 14) -> None:
 
 
 # --------------------------------------------------------------- sign-in
-def park_signin(digest: str, state: str, verifier: str, nonce: str, ttl: int = 600):
+def park_signin(digest: str, state: str, verifier: str, nonce: str, business: str,
+                ttl: int = 600):
     with _lock:
         c = db()
-        c.execute("INSERT INTO signins VALUES (?,?,?,?,?,NULL)",
-                  (digest, state, verifier, nonce, time.time() + ttl))
+        c.execute("INSERT INTO signins (binding_digest, state, code_verifier, nonce,"
+                  " expires_at, used_at, business) VALUES (?,?,?,?,?,NULL,?)",
+                  (digest, state, verifier, nonce, time.time() + ttl, business))
         c.commit()
 
 

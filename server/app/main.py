@@ -103,12 +103,31 @@ class DevBody(BaseModel):
     business: str = Field(max_length=64)
 
 
+class StartBody(BaseModel):
+    business: str = Field(min_length=1, max_length=64)
+
+
+@app.get("/api/v1/auth/methods")
+def auth_methods():
+    """Which sign-ins this server accepts, so the peg offers only those.
+    Also a cheap call the peg makes first, to wake a sleeping host."""
+    return {"workpeg": security.workpeg_configured(), "dev": security.dev_enabled()}
+
+
 @app.post("/api/v1/auth/start")
-def auth_start(request: Request):
+def auth_start(body: StartBody, request: Request):
     if not security.allow(f"start:{_client_ip(request)}", 120):
         return problem(429, "slow-down", "Too many sign-in attempts.")
+    if not SAFE_ID.match(body.business):
+        return problem(422, "bad-business", "That business id is not valid.")
     try:
-        return security.signin_start()
+        return security.signin_start(body.business)
+    except security.NotConfigured:
+        return problem(503, "sign-in-not-configured",
+                       "Sign in with Workpeg is not set up on the public site yet.")
+    except security.WorkpegRefused:
+        return problem(502, "workpeg-refused",
+                       "Workpeg did not accept the sign-in. Is the VibeKGL client registered?")
     except Exception:
         return problem(401, "sign-in-invalid", "Sign-in could not start.")
 
@@ -128,6 +147,8 @@ def auth_dev(body: DevBody, request: Request):
     if not security.allow(f"dev:{_client_ip(request)}", 10):
         return problem(429, "slow-down", "Too many sign-in attempts.")
     try:
+        if not SAFE_ID.match(body.business):
+            raise PermissionError("bad business id")
         return security.dev_signin(body.code, body.business)
     except Exception:
         return problem(401, "sign-in-invalid", "Sign-in failed.")

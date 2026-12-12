@@ -84,3 +84,88 @@ def test_business_categories():
     assert cats["shop"] == "Supermarket" and cats["market"] == "Market" and cats["cafe"] == "Food"
     bad = {**PLACE, "id": "nope", "category": "Restaurant"}
     assert c.put("/api/v1/peg/places", json={"places": [bad]}, headers=h).status_code == 422
+
+
+def test_auth_methods():
+    r = c.get("/api/v1/auth/methods", headers=PEG)
+    assert r.status_code == 200
+    assert r.json() == {"workpeg": True, "dev": True}
+    assert r.headers["access-control-allow-origin"] == PEG["Origin"]
+
+
+def test_start_not_configured(monkeypatch):
+    monkeypatch.delenv("WORKPEG_REDIRECT_URI")
+    r = c.post("/api/v1/auth/start", json={"business": "biz1"}, headers=PEG)
+    assert r.status_code == 503
+    assert r.json()["code"] == "sign-in-not-configured"
+    assert c.get("/api/v1/auth/methods", headers=PEG).json()["workpeg"] is False
+
+
+def test_start_needs_business():
+    r = c.post("/api/v1/auth/start", json={}, headers=PEG)
+    assert r.status_code == 422
+
+
+class _Begun:
+    url = "https://api.workpeg.test/v1/sso/authorize?x=1"
+    state = "st"
+    code_verifier = "cv"
+    nonce = "nn"
+
+
+class _Identity:
+    def __init__(self, business, role="owner"):
+        self.business_id, self.subject, self.business_name, self.role = business, "sub1", "Biz", role
+
+
+def _fake_workpeg(monkeypatch, signed_in_as, role="owner"):
+    from app import security
+
+    class Auth:
+        def begin(self):
+            return _Begun()
+
+        def complete(self, code, state, start, expected_business_id=""):
+            assert start.code_verifier == "cv" and state == "st"
+            if expected_business_id and expected_business_id != signed_in_as:
+                raise PermissionError("another business")
+            return _Identity(signed_in_as, role)
+
+    class Hop:
+        headers = {"Location": "https://accounts.workpeg.test/sso?request=req-1"}
+
+    monkeypatch.setattr(security, "_auth", lambda: Auth())
+    monkeypatch.setattr(security.requests, "get", lambda *a, **k: Hop())
+
+
+def test_workpeg_signin_bound_to_business(monkeypatch):
+    _fake_workpeg(monkeypatch, "biz9")
+    r = c.post("/api/v1/auth/start", json={"business": "biz9"}, headers=PEG)
+    assert r.status_code == 200, r.text
+    start = r.json()
+    assert start["requestId"] == "req-1"
+    r = c.post("/api/v1/auth/finish", json={"code": "c", "state": "st", "binding": start["binding"]},
+               headers=PEG)
+    assert r.status_code == 200, r.text
+    h = {"Authorization": "Bearer " + r.json()["token"], **PEG}
+    assert c.get("/api/v1/peg/bookings", headers=h).status_code == 200
+    # A binding is spent once.
+    r = c.post("/api/v1/auth/finish", json={"code": "c", "state": "st", "binding": start["binding"]},
+               headers=PEG)
+    assert r.status_code == 401
+
+
+def test_workpeg_signin_other_business_refused(monkeypatch):
+    _fake_workpeg(monkeypatch, "biz-other")
+    start = c.post("/api/v1/auth/start", json={"business": "biz9"}, headers=PEG).json()
+    r = c.post("/api/v1/auth/finish", json={"code": "c", "state": "st", "binding": start["binding"]},
+               headers=PEG)
+    assert r.status_code == 401
+
+
+def test_workpeg_guest_refused(monkeypatch):
+    _fake_workpeg(monkeypatch, "biz9", role="guest")
+    start = c.post("/api/v1/auth/start", json={"business": "biz9"}, headers=PEG).json()
+    r = c.post("/api/v1/auth/finish", json={"code": "c", "state": "st", "binding": start["binding"]},
+               headers=PEG)
+    assert r.status_code == 401

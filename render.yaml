@@ -13,7 +13,17 @@ services:
         value: 3.12.7
       - key: VIBEKGL_SECRET
         generateValue: true
+      # Development only: a shared code the peg can sign in with. Empty it once
+      # Sign in with Workpeg works, so only Workpeg can vouch for a business.
       - key: VIBEKGL_DEV_SIGNIN_CODE
+        sync: false
+      # Sign in with Workpeg. The callback goes through the Netlify proxy, the
+      # same origin the peg calls; register exactly this URI with Workpeg.
+      - key: WORKPEG_CLIENT_ID
+        value: vibekgl
+      - key: WORKPEG_REDIRECT_URI
+        value: https://vibekgl.netlify.app/api/v1/auth/callback
+      - key: WORKPEG_CLIENT_SECRET
         sync: false
       - key: VIBEKGL_PEG_ORIGINS
         value: https://vibekgl.workpeg.com,https://vibekgl.dev.workpeg.com

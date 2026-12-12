@@ -1,19 +1,29 @@
 """Public site: push active places to the VibeKGL API and pull the booking
 requests tourists sent there into this business's tables. The server never
-reads Workpeg tables; this page is the only bridge. The API token is kept in
-State only, so it is gone when the page or the business changes."""
+reads Workpeg tables; this page is the only bridge.
+
+Workpeg is the guard: a business connects with Sign in with Workpeg, bound to
+the business this page is open in, and the API gives back a short-lived token
+for that business only. The token is kept in State only, so it is gone when
+the page or the business changes. A development code is offered only while
+the API still accepts one."""
 from workpeg.ui import (
     App, State, Padding, Column, Row, Wrap, Container, Spacer, Text, Button,
-    Icon, Input, TextInput, http, route, set_title, store, toast, workpeg,
+    Icon, Input, TextInput, Spinner, SignInWithWorkpeg, http, route,
+    set_title, sso, store, toast, workpeg,
 )
 
 from components import PageHeader
 
-API = "https://vibekgl.netlify.app/api/v1"   # not a secret; changed at deploy
+# The production API, through the Netlify proxy (it forwards /api/* to the
+# Render API). Works from https://vibekgl.workpeg.com and from the dev install
+# at https://vibekgl.dev.workpeg.com; both are allowed origins on the API.
+API = "https://vibekgl.netlify.app/api/v1"   # not a secret
 PLACES = "places"
 BOOKINGS = "bookings"
 TOURISTS = "tourists"
 WINDOW = 500
+WAKE_TRIES = 4      # the free Render host sleeps; its first answer can take ~a minute
 
 
 class SyncPage(App):
@@ -21,8 +31,11 @@ class SyncPage(App):
     code = State("")
     token = State("")          # never persisted: State only
     expired = State(False)     # the API said 401: sign in again
-    busy = State("")           # "connect", "publish", "collect" or ""
+    busy = State("")           # "wake", "connect", "publish", "collect" or ""
     error = State("")
+    awake = State(False)       # the API answered /auth/methods
+    can_workpeg = State(False)
+    can_dev = State(False)
     last = State("")           # "publish" or "collect": which result to show
     published = State(0)
     skipped = State(0)
@@ -36,6 +49,35 @@ class SyncPage(App):
         self.business = route.business_id
         store.page_title = "Public site"
         set_title("Public site")
+        await self.wake()
+
+    async def wake(self):
+        """Ask the API which sign-ins it accepts. The first call after a quiet
+        spell wakes the Render host, so a timeout or 50x is tried again."""
+        if self.busy != "":
+            return
+        self.busy = "wake"
+        self.error = ""
+        self.awake = False
+        failure = ""
+        stop = False
+        for attempt in range(WAKE_TRIES):
+            if not self.awake and not stop:
+                try:
+                    got = await http.get(API + "/auth/methods")
+                    self.can_workpeg = got.get("workpeg", False) == True
+                    self.can_dev = got.get("dev", False) == True
+                    self.awake = True
+                except Exception as e:
+                    if (e.status == 0 or e.status == 502 or e.status == 503
+                            or e.status == 504):
+                        failure = "The public site is not answering yet."
+                    else:
+                        failure = e.message
+                        stop = True       # an answer, just not a good one
+        if not self.awake:
+            self.error = failure
+        self.busy = ""
 
     def set_code(self, value):
         self.code = value
@@ -49,7 +91,51 @@ class SyncPage(App):
             return True
         return False
 
+    def connected(self, got):
+        self.token = got.get("token", "") or ""
+        self.expired = False
+        self.code = ""
+        if self.token == "":
+            self.error = "The public site gave no session. Try again."
+        else:
+            toast("Connected to the public site", kind="success")
+
+    async def sign_in(self):
+        """Sign in with Workpeg. The API parks the sign-in (it alone holds the
+        PKCE verifier), Workpeg's own consent screen asks the person, and the
+        code goes straight back to the API, which checks it was approved for
+        THIS business before it gives a token."""
+        business = route.business_id   # capture before the first await
+        if self.busy != "":
+            return
+        self.busy = "connect"
+        self.error = ""
+        try:
+            parked = await http.post(API + "/auth/start",
+                                     {"business": business})
+            approved = await sso.approve(parked.get("requestId", ""))
+            if approved is None:
+                self.error = "Sign-in was cancelled."
+            else:
+                got = await http.post(API + "/auth/finish",
+                                      {"code": approved.get("code", ""),
+                                       "state": approved.get("state", ""),
+                                       "binding": parked.get("binding", "")})
+                self.connected(got)
+        except Exception as e:
+            if e.status == 401:
+                self.error = ("Workpeg did not confirm you for this "
+                              "business. Sign in as a member of it.")
+            elif e.status == 429:
+                self.error = "Too many attempts. Wait a minute, then try again."
+            elif e.status == 0 or e.status == 504:
+                self.error = "The public site did not answer. Try again."
+            else:
+                self.error = e.message
+        self.busy = ""
+
     async def connect(self):
+        """Development only: a shared code, while the API still accepts one."""
         business = route.business_id   # capture before the first await
         if self.busy != "" or self.code.strip() == "":
             return
@@ -59,20 +145,14 @@ class SyncPage(App):
             got = await http.post(API + "/auth/dev-sign-in",
                                   {"code": self.code.strip(),
                                    "business": business})
-            self.token = got.get("token", "") or ""
-            self.expired = False
-            self.code = ""
-            if self.token == "":
-                self.error = "The public site gave no session. Try again."
-            else:
-                toast("Connected to the public site", kind="success")
+            self.connected(got)
         except Exception as e:
             if e.status == 401:
                 self.error = "That code was not accepted."
             elif e.status == 429:
                 self.error = "Too many attempts. Wait a minute, then try again."
-            elif e.status == 0:
-                self.error = "The public site did not answer. Is it running?"
+            elif e.status == 0 or e.status == 504:
+                self.error = "The public site did not answer. Try again."
             else:
                 self.error = e.message
         self.busy = ""
@@ -287,31 +367,70 @@ class SyncPage(App):
             return Column(self.actions_card(), self.result_card(), gap=24)
 
     def connect_card(self):
-        return Container(
-            Column(
-                Text("Sign in again" if self.expired else "Connect",
-                     variant="heading"),
-                Text("Enter the development code for the VibeKGL API. "
-                     "The session lasts until you leave this page.",
-                     variant="muted"),
+        if self.busy == "wake":
+            return Container(
+                Row(Spinner(), Text("Reaching the public site...",
+                                    variant="muted"), gap=8, align="center"),
+                variant="card", padding=24,
+            )
+        elif not self.awake:
+            return Container(
+                Column(
+                    Text("The public site is not answering",
+                         variant="heading"),
+                    Text("It may still be waking up. Try again in a "
+                         "moment.", variant="muted"),
+                    Row(Button("Try again", variant="outline-gray",
+                               icon="refresh", on_click=self.wake)),
+                    gap=16,
+                ),
+                variant="card", padding=24,
+            )
+        else:
+            return Container(
+                Column(
+                    Text("Sign in again" if self.expired else "Connect",
+                         variant="heading"),
+                    Text("Sign in with Workpeg to publish this business's "
+                         "places. The session lasts until you leave this "
+                         "page.", variant="muted"),
+                    self.workpeg_part(),
+                    self.dev_part(),
+                    gap=16,
+                ),
+                variant="card", padding=24,
+            )
+
+    def workpeg_part(self):
+        if not self.can_workpeg:
+            return Text("Sign in with Workpeg is not switched on for the "
+                        "public site yet.", variant="muted")
+        elif self.busy == "connect":
+            return Row(Button("Signing in...", disabled=True))
+        else:
+            return Row(SignInWithWorkpeg(on_click=self.sign_in))
+
+    def dev_part(self):
+        if not self.can_dev:
+            return Text("", visible=False)
+        else:
+            return Column(
+                Text("Development code", variant="label"),
                 Input(TextInput(value=self.code, on_change=self.set_code,
                                 on_submit=self.connect, type="password"),
-                      label="Dev code"),
+                      label="Dev code",
+                      hint="Only while the public site is in development."),
                 Row(self.connect_button()),
-                gap=16,
-            ),
-            variant="card", padding=24,
-        )
+                gap=8,
+            )
 
     def connect_button(self):
         if self.busy == "connect":
-            return Button("Connecting...", disabled=True)
-        elif self.expired:
-            return Button("Sign in again", icon="login",
-                          on_click=self.connect)
+            return Button("Connecting...", disabled=True,
+                          variant="outline-gray")
         else:
-            return Button("Connect", icon="plug-connected",
-                          on_click=self.connect)
+            return Button("Use dev code", icon="plug-connected",
+                          variant="outline-gray", on_click=self.connect)
 
     def actions_card(self):
         return Container(
