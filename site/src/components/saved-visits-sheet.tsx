@@ -1,7 +1,9 @@
-import { useEffect, useRef, useState, type FormEvent, type PointerEvent as ReactPointerEvent } from 'react'
-import { Bookmark, Star, X } from 'lucide-react'
+import { useEffect, useRef, useState, type PointerEvent as ReactPointerEvent } from 'react'
+import { Bookmark, X } from 'lucide-react'
 import { CategoryTile } from '@/components/category-tile'
-import { ApiError, fetchBookingStatus, postReview, type BookingStatus } from '@/lib/api'
+import { ReviewForm } from '@/components/review-form'
+import { fetchBookingStatus, type BookingStatus } from '@/lib/api'
+import { isMomoCode, momoDialHref, momoUssd } from '@/lib/momo'
 import { formatDistance } from '@/lib/geo'
 import type { BookingRecord, Place } from '@/types/place'
 
@@ -42,14 +44,11 @@ function statusLabel(status: BookingStatus | null | undefined) {
 }
 
 /** One saved booking: its live status from the API (asked each time the
- *  sheet opens) and, once the host has checked the visitor in, a review. */
+ *  sheet opens), MoMo payment, and once the host has checked the visitor in,
+ *  a review. */
 function SavedBooking({ booking }: { booking: BookingRecord }) {
   const [status, setStatus] = useState<BookingStatus | null | undefined>(undefined)
   const [failed, setFailed] = useState(false)
-  const [rating, setRating] = useState(0)
-  const [comment, setComment] = useState('')
-  const [sending, setSending] = useState(false)
-  const [reviewError, setReviewError] = useState<string | null>(null)
 
   useEffect(() => {
     const controller = new AbortController()
@@ -60,29 +59,6 @@ function SavedBooking({ booking }: { booking: BookingRecord }) {
       })
     return () => controller.abort()
   }, [booking.reference])
-
-  async function sendReview(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault()
-    if (sending) return
-    if (rating < 1) {
-      setReviewError('Choose from one to five stars.')
-      return
-    }
-    setSending(true)
-    setReviewError(null)
-    try {
-      await postReview(booking.reference, { rating, comment: comment.trim(), recommend: rating >= 4 })
-      setStatus((s) => (s ? { ...s, reviewed: true } : s))
-    } catch (error) {
-      if (error instanceof ApiError && error.status === 409) {
-        setStatus((s) => (s ? { ...s, reviewed: true } : s))
-      } else {
-        setReviewError(error instanceof ApiError ? error.message : 'Your review could not be sent.')
-      }
-    } finally {
-      setSending(false)
-    }
-  }
 
   const canReview = status?.checked_in === true && !status.reviewed
   return (
@@ -96,43 +72,17 @@ function SavedBooking({ booking }: { booking: BookingRecord }) {
       <p>
         {formatVisitDate(booking.visitDate)} · {booking.guestCount}{' '}
         {booking.guestCount === 1 ? 'guest' : 'guests'}
-        {booking.payWithMomo !== '' && ` · Pay with MoMo: ${booking.payWithMomo}`}
       </p>
+      {isMomoCode(booking.payWithMomo) && (
+        <a className="momo-pay-link" href={momoDialHref(booking.payWithMomo)}>
+          Pay with MoMo · dial {momoUssd(booking.payWithMomo)}
+        </a>
+      )}
       {canReview && (
-        <form className="saved-review" onSubmit={sendReview}>
-          <fieldset>
-            <legend>How was your visit?</legend>
-            <div className="saved-review-stars">
-              {[1, 2, 3, 4, 5].map((n) => (
-                <button
-                  key={n}
-                  type="button"
-                  aria-label={`${n} ${n === 1 ? 'star' : 'stars'}`}
-                  aria-pressed={rating === n}
-                  onClick={() => setRating(n)}
-                >
-                  <Star aria-hidden="true" size={22} fill={n <= rating ? 'currentColor' : 'none'} />
-                </button>
-              ))}
-            </div>
-          </fieldset>
-          <label htmlFor={`review-${booking.reference}`}>A few words for other visitors (optional)</label>
-          <textarea
-            id={`review-${booking.reference}`}
-            rows={2}
-            maxLength={500}
-            value={comment}
-            onChange={(event) => setComment(event.target.value)}
-          />
-          {reviewError && (
-            <p className="saved-review-error" role="alert">
-              {reviewError}
-            </p>
-          )}
-          <button type="submit" className="saved-review-submit" disabled={sending}>
-            {sending ? 'Sending…' : 'Post review'}
-          </button>
-        </form>
+        <ReviewForm
+          reference={booking.reference}
+          onDone={() => setStatus((s) => (s ? { ...s, reviewed: true } : s))}
+        />
       )}
     </div>
   )

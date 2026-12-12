@@ -83,3 +83,20 @@ def test_review_validation():
     c.post("/api/v1/peg/checkins", json={"reference": ref}, headers=h)
     assert review(ref, 6).status_code == 422
     assert review("zzzzzzzz").status_code == 404
+
+
+def test_review_qr_is_a_png_of_the_review_link():
+    r = c.get("/api/v1/public/review-qr/95ed86f6.png")
+    assert r.status_code == 200 and r.headers["content-type"] == "image/png"
+    assert r.content[:8] == b"\x89PNG\r\n\x1a\n"
+    assert c.get("/api/v1/public/review-qr/bad.png").status_code == 404
+
+
+def test_bad_momo_code_is_dropped():
+    h = token()
+    c.put("/api/v1/peg/places", headers=h, json={"places": [
+        {**PLACE, "momo_pay_code": "12a45"}]})
+    assert place()["momo_pay_code"] == ""
+    c.put("/api/v1/peg/places", headers=h, json={"places": [
+        {**PLACE, "momo_pay_code": " 021422 "}]})
+    assert place()["momo_pay_code"] == "021422"

@@ -29,6 +29,7 @@ import {
   type UserLocation,
 } from '@/lib/geo'
 import { LandingPage } from '@/components/landing-page'
+import { ReviewPage } from '@/components/review-page'
 import { SiteHeader } from '@/components/site-header'
 import { ApiError, fetchPlaces } from '@/lib/api'
 import { CategoryTile } from '@/components/category-tile'
@@ -166,7 +167,7 @@ function App() {
   const [travelMode, setTravelMode] = useState<TravelMode>('walking')
   const [follow, setFollow] = useState(false)
   const [locateNonce, setLocateNonce] = useState(0)
-  const { route, params } = useLocation()
+  const { route, params, reference } = useLocation()
   const requestedPlaceId = route === 'explore' ? params.get('place') : null
   const [detailOpen, setDetailOpen] = useState(false)
   const [bookingOpen, setBookingOpen] = useState(false)
@@ -417,7 +418,9 @@ function App() {
         </p>
       )}
 
-      {route === 'landing' ? (
+      {route === 'review' ? (
+        <ReviewPage reference={reference} />
+      ) : route === 'landing' ? (
         <LandingPage places={places} loadState={loadState} />
       ) : route === 'explore' ? (
         <main

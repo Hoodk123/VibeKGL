@@ -101,6 +101,8 @@ export interface BookingResponse {
 
 export interface BookingStatus {
   reference: string
+  experience?: string
+  visit_date?: string
   /** The host has it in their bookings (live, or collected by the host). */
   with_host: boolean
   delivered_via: 'live' | 'collect' | null

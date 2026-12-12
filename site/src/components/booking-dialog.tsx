@@ -10,6 +10,7 @@ import {
 } from '@/components/ui/dialog'
 import { Input } from '@/components/ui/input'
 import { ApiError, postBooking } from '@/lib/api'
+import { isMomoCode, momoDialHref, momoUssd } from '@/lib/momo'
 import type { BookingRecord, Place } from '@/types/place'
 
 interface BookingDialogProps {
@@ -172,18 +173,24 @@ export function BookingDialog({
                   {booking.visitDate} · {booking.guestCount}
                 </dd>
               </div>
-              {booking.payWithMomo !== '' && (
+              {isMomoCode(booking.payWithMomo) && (
                 <div>
-                  <dt>Payment</dt>
-                  <dd>Pay with MoMo: {booking.payWithMomo}</dd>
+                  <dt>MoMo Pay code</dt>
+                  <dd>{booking.payWithMomo}</dd>
                 </div>
               )}
             </dl>
-            {booking.payWithMomo !== '' && (
-              <p className="booking-sandbox-note">
-                Pay the host directly with this MoMo Pay merchant code once they confirm.
-                VibeKGL does not take payments.
-              </p>
+            {isMomoCode(booking.payWithMomo) && (
+              <>
+                <p className="booking-sandbox-note">
+                  Once the host confirms, pay them directly on MTN MoMo: dial{' '}
+                  {momoUssd(booking.payWithMomo)} and quote your reference. VibeKGL does not hold
+                  your money.
+                </p>
+                <a className="momo-pay-link" href={momoDialHref(booking.payWithMomo)}>
+                  Pay with MoMo
+                </a>
+              </>
             )}
             <p className="booking-storage-note">
               {booking.reference === ''

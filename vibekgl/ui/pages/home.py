@@ -12,7 +12,7 @@ from workpeg.ui import (
     App, State, Padding, Column, Row, Wrap, Container, Text, Button,
     Canvas, Rect, Line, CanvasText, Table, TableHeader, TableRow, TableCell,
     Tag, Icon, Spacer, Expanded, Modal, Form, Field, Input, TextInput,
-    MoneyInput, Select, biz_url, dates, http, navigate, on_table_change,
+    MoneyInput, Select, Image, Center, biz_url, dates, http, navigate, on_table_change,
     route, set_title, store, toast, workpeg, required, numeric,
 )
 
@@ -63,6 +63,8 @@ class HomePage(App):
     unit_price = State("")
     paid_via = State("cash")
     tin = State("")
+    qr_ref = State("")             # the review QR on show, or ""
+    qr_tourist = State("")
 
     async def on_mount(self):
         store.page_title = "Home"
@@ -251,18 +253,30 @@ class HomePage(App):
             data["status"] = "visited"
             await workpeg.update_row(self.bookings_table, row_id,
                                      {"data": data})
-            toast(f"{v['tourist']} checked in. They can now review the "
-                  "visit.", kind="success")
+            self.show_qr(v["id"])
         except Exception as e:
             if e.status == 401:
                 store.api_token = ""
                 store.api_business = ""
                 toast("Your session with the public site ended. Connect "
                       "again on the Public site page.", kind="warning")
+            elif e.status == 404:
+                toast("The public site does not have this booking. It may "
+                      "be older than check-in and receipts, or the public "
+                      "site is not updated yet.", kind="warning")
             else:
                 toast(e.message, kind="danger")
         self.sending = False
         await self.load()
+
+    def show_qr(self, row_id):
+        v = next((x for x in self.visits if x["id"] == row_id), None)
+        if v is not None:
+            self.qr_ref = v["ref"]
+            self.qr_tourist = v["tourist"]
+
+    def close_qr(self):
+        self.qr_ref = ""
 
     def close_issue(self):
         if not self.sending:
@@ -325,6 +339,10 @@ class HomePage(App):
                 store.api_business = ""
                 toast("Your session with the public site ended. Connect "
                       "again on the Public site page.", kind="warning")
+            elif e.status == 404:
+                toast("The public site does not have this booking. It may "
+                      "be older than check-in and receipts, or the public "
+                      "site is not updated yet.", kind="warning")
             else:
                 toast(e.message, kind="danger")
         self.sending = False
@@ -560,6 +578,8 @@ class HomePage(App):
                 self.body(),
                 Modal(self.issue_form(), open=self.issuing,
                       on_close=self.close_issue, title="Issue a receipt"),
+                Modal(self.qr_body(), open=self.qr_ref != "",
+                      on_close=self.close_qr, title="Checked in"),
                 gap=24,
             ),
             all=24,
@@ -726,6 +746,11 @@ class HomePage(App):
                                    visible=v["status"] != "visited"
                                    and v["number"] == "",
                                    on_click=lambda: self.check_in(v["id"])),
+                            Button("", variant="ghost-gray", size="sm",
+                                   icon="qrcode",
+                                   aria_label="Show the review QR code",
+                                   visible=v["status"] == "visited",
+                                   on_click=lambda: self.show_qr(v["id"])),
                             Tag(v["number"], tone="success",
                                 visible=v["number"] != ""),
                             Button("Issue receipt", variant="outline-gray",
@@ -740,6 +765,21 @@ class HomePage(App):
                 sortable=True,
                 page_size=10,
             )
+
+    def qr_body(self):
+        return Column(
+            Text(f"{self.qr_tourist} is checked in. Let them scan this code "
+                 "to rate the visit; it is optional for them.",
+                 variant="muted"),
+            Center(
+                Image(f"{API}/public/review-qr/{self.qr_ref}.png",
+                      alt=f"QR code to review visit {self.qr_ref}",
+                      width=240, height=240),
+            ),
+            Text(f"Reference {self.qr_ref}", variant="caption"),
+            Row(Spacer(), Button("Done", on_click=self.close_qr)),
+            gap=16,
+        )
 
     def send_button(self):
         if self.sending:

@@ -2886,3 +2886,56 @@ textarea {
 .saved-review-submit:disabled {
   opacity: 0.6;
 }
+
+/* MoMo: a tel: link that dials the host's MoMo Pay code */
+.momo-pay-link {
+  align-items: center;
+  background: #ffcc00;
+  border-radius: 999px;
+  color: #1c1917;
+  display: inline-flex;
+  font-size: 0.85rem;
+  font-weight: 700;
+  justify-content: center;
+  min-height: 44px;
+  padding: 0 1.1rem;
+  text-decoration: none;
+}
+
+.momo-pay-link:focus-visible {
+  outline: 2px solid #1c1917;
+  outline-offset: 2px;
+}
+
+/* /review/<reference>, opened from the host's QR code */
+.review-page {
+  display: grid;
+  gap: 0.75rem;
+  margin: 0 auto;
+  max-width: 32rem;
+  padding: 6rem 1.25rem 3rem;
+}
+
+.review-page h1 {
+  font-size: 1.6rem;
+  margin: 0;
+}
+
+.review-page-kicker,
+.review-page-date {
+  color: #57534e;
+  font-size: 0.85rem;
+  margin: 0;
+}
+
+.review-page-thanks {
+  align-items: center;
+  color: #15803d;
+  display: flex;
+  gap: 0.5rem;
+}
+
+.review-page-link {
+  color: #15803d;
+  font-weight: 600;
+}

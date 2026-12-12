@@ -166,6 +166,7 @@ def auth_callback():
 
 # ============================================================ peg routes
 SAFE_ID = re.compile(r"^[A-Za-z0-9_-]{1,64}$")
+MOMO = re.compile(r"^\d{4,10}$")
 
 
 class PlaceIn(BaseModel):
@@ -198,7 +199,11 @@ def publish_places(body: PlacesBody, authorization: Optional[str] = Header(None)
         if not SAFE_ID.match(p.id) or p.category not in CATEGORIES:
             return problem(422, "bad-place", f"Place {p.id!r} has a bad id or category.")
         photos = [u for u in p.photos if urlparse(u).scheme == "https"]
-        clean.append({**p.model_dump(), "photos": photos})
+        # A MoMo Pay merchant code is digits only; anything else is dropped,
+        # never shown to tourists as a code to dial.
+        momo = p.momo_pay_code.strip()
+        momo = momo if MOMO.match(momo) else ""
+        clean.append({**p.model_dump(), "photos": photos, "momo_pay_code": momo})
     n = store.replace_places(who[0], clean)
     return {"published": n}
 
@@ -424,6 +429,23 @@ def booking_status(reference: str, request: Request):
             "delivered_via": b["delivered_via"] or None,
             "checked_in": b["checked_in_at"] is not None,
             "reviewed": store.has_review(b["id"])}
+
+
+@app.get("/api/v1/public/review-qr/{reference}.png")
+def review_qr(reference: str):
+    """A QR code the host shows at check-in: it opens the review page for
+    this booking. It encodes only the site's own review link, and looks
+    nothing up, so it tells nobody anything about the booking."""
+    if not REFERENCE.match(reference):
+        return problem(404, "no-such-booking", "No booking has that reference.")
+    import io
+    import segno
+    site = os.environ.get("VIBEKGL_SITE_URL", "https://vibekgl.netlify.app").rstrip("/")
+    out = io.BytesIO()
+    segno.make(f"{site}/review/{reference.upper()}", error="m").save(
+        out, kind="png", scale=8, border=2)
+    return Response(out.getvalue(), media_type="image/png",
+                    headers={"Cache-Control": "public, max-age=86400"})
 
 
 class ReviewIn(BaseModel):

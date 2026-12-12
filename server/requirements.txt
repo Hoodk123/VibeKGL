@@ -5,3 +5,4 @@ workpeg==0.176.0
 requests>=2.31
 psycopg[binary]==3.2.13
 cryptography==44.0.0
+segno==1.6.6
