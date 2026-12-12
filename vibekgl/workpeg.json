@@ -1,7 +1,7 @@
 {
   "namespace": "vibekgl",
   "sdk": "0.176.0",
-  "summary": "Kigali hosts manage tourists, places and bookings, and receive bookings from the VibeKGL public site live.",
+  "summary": "Kigali hosts manage tourists, places and bookings, and collect bookings from the VibeKGL public site.",
   "permissions": [
     {
       "name": "live_bookings",

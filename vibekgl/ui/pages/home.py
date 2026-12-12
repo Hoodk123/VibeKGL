@@ -709,8 +709,8 @@ class HomePage(App):
                         Text("Bookings from the public site, by the "
                              "reference the tourist was given. Check them "
                              "in when they arrive, so they can review the "
-                             "visit; issue the receipt once served, and it "
-                             "is emailed to them at once.",
+                             "visit; issue the receipt once served, and the "
+                             "public site emails it when email is set up.",
                              variant="caption"),
                         self.connect_hint(),
                         self.visits_table(),
@@ -725,7 +725,7 @@ class HomePage(App):
         if self.connected():
             return Row(
                 Icon("circle-check", size=16),
-                Text("Connected: receipts are emailed as you issue them.",
+                Text("Connected: receipts can be issued here.",
                      variant="muted"),
                 gap=8, align="center",
             )
