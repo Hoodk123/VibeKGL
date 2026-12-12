@@ -567,7 +567,7 @@ class PlacePage(App):
                           hint="Tourists pay you with this merchant code."),
                     PhoneInput(value=self.phone, on_change=self.set_phone,
                                country="RW", label="Public phone",
-                               hint="Shown on the public site as Call the "
+                               hint="Shown on the VibeKGL site as Call the "
                                     "host. Leave empty to hide it."),
                     gap=16,
                 ),

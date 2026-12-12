@@ -4,7 +4,7 @@ not set up, empty, nothing matching the filter, and the table itself.
 
 Live bookings: once an owner or admin allows the "live_bookings" permission,
 the VibeKGL API adds each tourist's request to this table the moment it is
-sent. on_table_change redraws the list, and a new row from the public site
+sent. on_table_change redraws the list, and a new row from the VibeKGL site
 is announced with a toast."""
 from workpeg.ui import (
     App, State, Padding, Column, Row, Wrap, Spacer, Expanded, Text, Button,
@@ -23,7 +23,7 @@ from components import (
 TABLE_NAMESPACE = "bookings"
 PAGE = 100
 LIVE = "live_bookings"      # the inbound permission in workpeg.json
-WEB_MARK = "web:"           # notes of a booking that came from the public site
+WEB_MARK = "web:"           # notes of a booking that came from the VibeKGL site
 
 
 class BookingsPage(App):
@@ -63,7 +63,7 @@ class BookingsPage(App):
         await self.load()
 
     def announce(self, rows):
-        """A toast for each row from the public site that was not on screen."""
+        """A toast for each row from the VibeKGL site that was not on screen."""
         if len(self.seen) > 0:
             fresh = [r for r in rows if r["id"] not in self.seen
                      and WEB_MARK in (r["data"].get("notes", "") or "")]
@@ -353,18 +353,18 @@ class BookingsPage(App):
         elif self.live == "allowed":
             return Row(
                 Icon("broadcast", size=16),
-                Text("Live: bookings from the public site appear here the "
+                Text("Live: bookings from the VibeKGL site appear here the "
                      "moment tourists send them.", variant="muted"),
                 gap=8, align="center",
             )
         elif self.live == "denied":
             return Text("Live bookings are off. An owner or admin can turn "
                         "them on in Settings, Permissions. Until then, use "
-                        "Collect bookings on the Public site page.",
+                        "Collect bookings on the VibeKGL site page.",
                         variant="muted")
         elif self.live == "unavailable":
             return Text("Live bookings are not available here yet. Use "
-                        "Collect bookings on the Public site page.",
+                        "Collect bookings on the VibeKGL site page.",
                         variant="muted")
         else:
             return Container(
@@ -373,7 +373,7 @@ class BookingsPage(App):
                     Expanded(
                         Column(
                             Text("Get bookings live", weight="semibold"),
-                            Text("Let the public site add each tourist's "
+                            Text("Let the VibeKGL site add each tourist's "
                                  "booking here as soon as it is sent. No "
                                  "more collecting by hand.", variant="muted"),
                             gap=4,
@@ -428,7 +428,7 @@ class BookingsPage(App):
                     TableCell(Text(f"{r['data'].get('amount', 0):,.0f}")),
                     TableCell(StatusTag(r["data"].get("status",
                                                       "reserved"))),
-                    TableCell(Tag("Public site", tone="info",
+                    TableCell(Tag("VibeKGL site", tone="info",
                                   visible=WEB_MARK in (r["data"].get(
                                       "notes", "") or ""))),
                     TableCell(

@@ -3,12 +3,12 @@ bookings table, all computed in handlers into State; build() only draws.
 Each number is something the table really records (see compute()).
 "Add demo data" fills empty tables on request, never on load.
 
-Visits & receipts: every booking from the public site, by the reference the
+Visits & receipts: every booking from the VibeKGL site, by the reference the
 tourist was given. Once the host has served them, "Issue receipt" asks the
 VibeKGL API to email the receipt (the API holds the tourist's email from the
 booking, so it never passes through here), records it in the Receipts table
 and marks the booking visited and paid. It needs the public-site session
-from the Public site page, which the Store keeps for this business only."""
+from the VibeKGL site page, which the Store keeps for this business only."""
 from workpeg.ui import (
     App, State, Padding, Column, Row, Wrap, Container, Text, Button,
     Canvas, Rect, Line, CanvasText, Table, TableHeader, TableRow, TableCell,
@@ -25,10 +25,13 @@ TOURISTS = "tourists"
 BOOKINGS = "bookings"
 RECEIPTS = "receipts"
 API = "https://vibekgl.netlify.app/api/v1"   # not a secret; as in sync.py
-WEB_MARK = "web:"              # notes of a booking from the public site
+WEB_MARK = "web:"              # notes of a booking from the VibeKGL site
 LIMIT = 1000                   # the window of bookings the numbers cover
 CHART_W = 480
 CHART_H = 240
+# The canvas plus the card's padding, so its caption wraps instead of
+# widening the card: both chart cards then fit on one row.
+CHART_CARD_W = 528             # CHART_W plus 48 of card padding
 AXIS = "#8a8f98"               # Canvas has no tokens: a grey that reads in
                                # light and dark alike
 
@@ -59,7 +62,7 @@ class HomePage(App):
     demo_busy = State(False)
     business_id = State("")
     receipts_table = State("")
-    visits = State([])             # bookings from the public site, by ref
+    visits = State([])             # bookings from the VibeKGL site, by ref
     issuing = State(False)
     sending = State(False)
     visit_id = State(0)
@@ -123,7 +126,7 @@ class HomePage(App):
             (d.get("tourist_name", "") or "")[:5] == "DEMO "
 
     def compute(self, rows):
-        """Only what the table really records. The public site takes no
+        """Only what the table really records. The VibeKGL site takes no
         payment and sends every booking as "reserved" with amount 0, so the
         numbers lead with requests and visits, and money is shown as what
         the host marked paid, never as sales. Demo rows are left out once
@@ -260,13 +263,13 @@ class HomePage(App):
         self.issuing = True
 
     async def check_in(self, row_id):
-        """The tourist arrived: tell the public site (so they can review
+        """The tourist arrived: tell the VibeKGL site (so they can review
         the visit) and mark the booking visited here."""
         v = next((x for x in self.visits if x["id"] == row_id), None)
         if v is None or self.sending:
             return
         if not self.connected():
-            toast("Connect on the Public site page first, then check in.",
+            toast("Connect on the VibeKGL site page first, then check in.",
                   kind="warning")
             return
         self.sending = True
@@ -286,10 +289,10 @@ class HomePage(App):
             if e.status == 401:
                 store.api_token = ""
                 store.api_business = ""
-                toast("Your session with the public site ended. Connect "
-                      "again on the Public site page.", kind="warning")
+                toast("Your session with the VibeKGL site ended. Connect "
+                      "again on the VibeKGL site page.", kind="warning")
             elif e.status == 404:
-                toast("The public site could not find this booking, even "
+                toast("The VibeKGL site could not find this booking, even "
                       "after sending it again. Collect bookings, then try "
                       "again.", kind="warning")
             else:
@@ -299,7 +302,7 @@ class HomePage(App):
 
     async def ensure_on_site(self, row_id):
         """Send this booking, as the Workpeg table holds it, back to the
-        public site. The site keeps it if it already has it, and puts it
+        VibeKGL site. The site keeps it if it already has it, and puts it
         back if it lost it (bookings collected before check-in existed were
         deleted there), so check-in and receipts work for every booking."""
         row = await workpeg.get_row(self.bookings_table, row_id)
@@ -349,7 +352,7 @@ class HomePage(App):
         if self.sending:
             return
         if not self.connected():
-            toast("Connect on the Public site page first, then issue the "
+            toast("Connect on the VibeKGL site page first, then issue the "
                   "receipt.", kind="warning")
             return
         self.sending = True
@@ -386,10 +389,10 @@ class HomePage(App):
             if e.status == 401:
                 store.api_token = ""
                 store.api_business = ""
-                toast("Your session with the public site ended. Connect "
-                      "again on the Public site page.", kind="warning")
+                toast("Your session with the VibeKGL site ended. Connect "
+                      "again on the VibeKGL site page.", kind="warning")
             elif e.status == 404:
-                toast("The public site could not find this booking, even "
+                toast("The VibeKGL site could not find this booking, even "
                       "after sending it again. Collect bookings, then try "
                       "again.", kind="warning")
             else:
@@ -618,7 +621,7 @@ class HomePage(App):
                 Row(
                     Column(
                         Text(f"Welcome, {store.business}", variant="heading"),
-                        Text("Your Kigali experiences at a glance.",
+                        Text("Your VibeKGL experiences in Kigali, at a glance.",
                              variant="muted"),
                         gap=4,
                     ),
@@ -677,7 +680,7 @@ class HomePage(App):
                     StatCard("cash", "Marked paid this month",
                              self.paid_month,
                              f"{self.receipt_count} receipts issued; "
-                             "the public site takes no payment"),
+                             "the VibeKGL site takes no payment"),
                     spacing=16,
                 ),
                 Text(f"{self.refunds} owed back on {self.refund_count} "
@@ -715,7 +718,7 @@ class HomePage(App):
                             ),
                             gap=8,
                         ),
-                        variant="card", padding=24,
+                        variant="card", padding=24, width=CHART_CARD_W,
                     ),
                     Container(
                         Column(
@@ -743,18 +746,18 @@ class HomePage(App):
                             ),
                             gap=8,
                         ),
-                        variant="card", padding=24,
+                        variant="card", padding=24, width=CHART_CARD_W,
                     ),
                     spacing=16,
                 ),
                 Container(
                     Column(
                         Text("Visits & receipts", variant="heading"),
-                        Text("Bookings from the public site, by the "
+                        Text("Bookings from the VibeKGL site, by the "
                              "reference the tourist was given. Check them "
                              "in when they arrive, so they can review the "
                              "visit; issue the receipt once served, and the "
-                             "public site emails it when email is set up.",
+                             "VibeKGL site emails it when email is set up.",
                              variant="caption"),
                         self.connect_hint(),
                         self.visits_table(),
@@ -776,16 +779,16 @@ class HomePage(App):
         else:
             return Row(
                 Icon("plug-connected", size=16),
-                Expanded(Text("Connect on the Public site page to email "
+                Expanded(Text("Connect on the VibeKGL site page to email "
                               "receipts.", variant="muted")),
-                Button("Open Public site", variant="outline-gray", size="sm",
+                Button("Open VibeKGL site", variant="outline-gray", size="sm",
                        on_click=self.open_sync),
                 gap=8, align="center",
             )
 
     def visits_table(self):
         if len(self.visits) == 0:
-            return Text("No bookings from the public site yet. When tourists "
+            return Text("No bookings from the VibeKGL site yet. When tourists "
                         "book there, they appear here with their reference.",
                         variant="muted")
         else:

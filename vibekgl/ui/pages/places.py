@@ -334,7 +334,7 @@ class PlacesPage(App):
             else:
                 await workpeg.add_rows(self.table, new_rows)
                 toast(f"{len(new_rows)} sample markets added. Publish "
-                      "places on the Public site page to show them.",
+                      "places on the VibeKGL site page to show them.",
                       kind="success")
         except Exception as e:
             toast(e.message, kind="danger")

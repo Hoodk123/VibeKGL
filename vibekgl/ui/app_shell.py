@@ -23,7 +23,7 @@ class AppShell(Shell):
                         icon="calendar-event"),
                 NavItem("Tourists", biz_url("/tourists"), icon="users"),
                 NavItem("Places", biz_url("/places"), icon="map-pin"),
-                NavItem("Public site", biz_url("/sync"),
+                NavItem("VibeKGL site", biz_url("/sync"),
                         icon="world-upload"),
             ),
             fixed=NavFixed(NavItem("Home", biz_url("/"), icon="home")),
