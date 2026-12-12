@@ -32,6 +32,7 @@ class PlacesPage(App):
     can_import = State(False)
     importing = State(False)
     upgraded = State(False)    # columns and permission checked this mount
+    sampling = State(False)    # adding the sample markets
 
     async def on_mount(self):
         store.page_title = "Places"
@@ -308,6 +309,86 @@ class PlacesPage(App):
         self.toggling = 0
         await self.load()                  # show what the server holds
 
+    async def add_samples(self):
+        """Four Kigali markets for a demo, on request only. Each says it is
+        a sample in its tagline and description, has no MoMo code or phone,
+        and is skipped when a place of that name already exists."""
+        if self.sampling or not self.ready:
+            return
+        self.sampling = True
+        try:
+            have = [(r["data"].get("business_name", "") or "").strip()
+                    for r in self.rows]
+            top = 0
+            for r in self.rows:
+                if r["position"] > top:
+                    top = r["position"]
+            new_rows = []
+            for m in self.sample_markets():
+                if m["business_name"] in have:
+                    continue
+                top += 1000
+                new_rows.append({"data": m, "position": top})
+            if len(new_rows) == 0:
+                toast("The sample markets are already here.", kind="info")
+            else:
+                await workpeg.add_rows(self.table, new_rows)
+                toast(f"{len(new_rows)} sample markets added. Publish "
+                      "places on the Public site page to show them.",
+                      kind="success")
+        except Exception as e:
+            toast(e.message, kind="danger")
+        self.sampling = False
+        await self.load()
+
+    def sample_markets(self):
+        note = ("Sample listing for the VibeKGL demo; not a partner "
+                "business. ")
+        return [
+            {"business_name": "Kimironko Market", "category": "market",
+             "tagline": "Sample: fresh produce, fabric and crafts",
+             "description": note + "Kigali's busiest market: fruit, "
+                            "vegetables, kitenge fabric and baskets.",
+             "neighborhood": "Kimironko", "latitude": -1.9497,
+             "longitude": 30.1260, "meeting_point": "Main gate",
+             "languages": "Kinyarwanda, English, French",
+             "photo_link_1": "https://vibekgl.netlify.app/img/"
+                             "kimironko-market.webp",
+             "active": True},
+            {"business_name": "Nyabugogo Market", "category": "market",
+             "tagline": "Sample: wholesale food beside the bus park",
+             "description": note + "Grains, beans and produce sold by the "
+                            "sack, next to Kigali's main bus park.",
+             "neighborhood": "Nyabugogo", "latitude": -1.9390,
+             "longitude": 30.0450, "meeting_point": "Bus park entrance",
+             "languages": "Kinyarwanda, Swahili, English",
+             "active": True},
+            {"business_name": "Kimisagara Market", "category": "market",
+             "tagline": "Sample: a neighbourhood market",
+             "description": note + "Everyday food, clothes and household "
+                            "goods for the Kimisagara hillside.",
+             "neighborhood": "Kimisagara", "latitude": -1.9530,
+             "longitude": 30.0480, "meeting_point": "Main entrance",
+             "languages": "Kinyarwanda, English",
+             "active": True},
+            {"business_name": "Nyarugenge Market", "category": "market",
+             "tagline": "Sample: the city-centre market",
+             "description": note + "Produce, spices and tailors in the "
+                            "heart of downtown Kigali.",
+             "neighborhood": "Nyarugenge", "latitude": -1.9440,
+             "longitude": 30.0580, "meeting_point": "Front steps",
+             "languages": "Kinyarwanda, English, French",
+             "active": True},
+        ]
+
+    def sample_button(self):
+        if self.sampling:
+            return Button("Adding...", variant="outline-gray", size="sm",
+                          disabled=True)
+        return Button("Add sample markets", variant="outline-gray",
+                      size="sm", icon="building-store",
+                      on_click=self.add_samples)
+
     def add_place(self):
         navigate(biz_url("/places/new"))
 
@@ -323,6 +404,13 @@ class PlacesPage(App):
                            visible=self.ready and len(self.rows) > 0),
                 ),
                 self.import_banner(),
+                Row(
+                    Text("For a demo: four Kigali markets, marked as "
+                         "samples.", variant="muted"),
+                    self.sample_button(),
+                    gap=16, align="center",
+                    visible=self.ready,
+                ),
                 self.body(),
                 gap=24,
             ),
