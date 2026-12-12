@@ -169,3 +169,8 @@ def test_workpeg_guest_refused(monkeypatch):
     r = c.post("/api/v1/auth/finish", json={"code": "c", "state": "st", "binding": start["binding"]},
                headers=PEG)
     assert r.status_code == 401
+
+
+def test_health_names_the_store():
+    body = c.get("/healthz").json()
+    assert body["ok"] is True and body["storage"] in ("sqlite", "postgres")

@@ -101,6 +101,11 @@ def db():
         return _conn
 
 
+def kind() -> str:
+    """"postgres" or "sqlite" once connected, "" before."""
+    return _kind
+
+
 def _sql(sql: str) -> str:
     return sql.replace("?", "%s") if _kind == "postgres" else sql
 

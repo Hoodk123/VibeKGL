@@ -267,4 +267,10 @@ def request_booking(body: BookingIn, request: Request,
 
 @app.get("/healthz")
 def health():
-    return {"ok": True}
+    # Which store answers ("postgres" in production, "sqlite" locally); never fails the check.
+    try:
+        store.db()
+        storage = store.kind()
+    except Exception:
+        storage = "unavailable"
+    return {"ok": True, "storage": storage}
