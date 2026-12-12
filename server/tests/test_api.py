@@ -192,3 +192,15 @@ def test_dev_signin_capped_across_forged_ips():
              for i in range(40)]
     assert codes.count(429) >= 10
     security._hits.clear()
+
+
+def test_booking_email_must_be_one_address():
+    from app import security
+    security._hits.clear()
+    base = {"place_id": "nowhere", "tourist_name": "Ama", "visit_date": "2026-12-24", "guests": 1}
+    site = {"Origin": "http://localhost:5173"}
+    for bad in ["x", "a@b.com, c@d.com", "a@b.com\nBcc: c@d.com"]:
+        r = c.post("/api/v1/public/bookings", json={**base, "email": bad},
+                   headers={**site, "Idempotency-Key": uuid.uuid4().hex})
+        assert r.status_code == 422, bad
+    security._hits.clear()
