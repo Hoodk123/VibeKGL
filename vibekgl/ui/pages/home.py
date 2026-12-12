@@ -13,7 +13,7 @@ from workpeg.ui import (
     App, State, Padding, Column, Row, Wrap, Container, Text, Button,
     Canvas, Rect, Line, CanvasText, Table, TableHeader, TableRow, TableCell,
     Tag, Icon, Spacer, Expanded, Modal, Form, Field, Input, TextInput,
-    MoneyInput, Select, Image, Center, Switch, biz_url, dates, http, navigate, on_table_change,
+    MoneyInput, Select, Image, Center, Switch, Tabs, Tab, biz_url, dates, http, navigate, on_table_change,
     route, set_title, store, toast, workpeg, required, numeric,
 )
 
@@ -582,6 +582,9 @@ class HomePage(App):
         self.show_demo = value
         self.compute(self.rows_seen)
 
+    def open_ai(self):
+        navigate(biz_url("/chats"))
+
     async def retry(self):
         self.loading = True
         await self.load()
@@ -807,12 +810,11 @@ class HomePage(App):
                              self.earned_detail),
                     spacing=16,
                 ),
-                Wrap(
-                    StatCard("calendar-dollar", "Expected from upcoming",
-                             self.expected, self.expected_detail),
-                    StatCard("receipt-refund", "Owed back", self.refunds,
-                             f"{self.refund_count} paid bookings cancelled"),
-                    spacing=16,
+                Row(
+                    Button("Ask Workpeg AI about your earnings",
+                           icon="sparkles", variant="outline-gray",
+                           on_click=self.open_ai),
+                    gap=8,
                 ),
                 Text(f"Numbers cover the latest {self.booking_count} "
                      "bookings.", variant="caption", visible=self.windowed),
@@ -822,55 +824,58 @@ class HomePage(App):
                 Wrap(
                     Container(
                         Column(
-                            Text("Visits per month", variant="heading"),
-                            Text("Booked visits by visit date, cancellations "
-                                 "left out. The last bar is next month, "
-                                 "still filling up.", variant="caption"),
-                            Canvas(
-                                Line(x1=0, y1=CHART_H - 28, x2=CHART_W,
-                                     y2=CHART_H - 28, stroke=AXIS),
-                                *[Rect(x=b["x"], y=b["y"], w=b["w"],
-                                       h=b["h"], fill=b["fill"], radius=4)
-                                  for b in self.month_bars],
-                                *[CanvasText(b["value"], x=b["cx"],
-                                             y=b["y"] - 8, fill=AXIS,
-                                             font="12px sans-serif",
-                                             align="center")
-                                  for b in self.month_bars],
-                                *[CanvasText(b["label"], x=b["cx"],
-                                             y=CHART_H - 8, fill=AXIS,
-                                             font="12px sans-serif",
-                                             align="center")
-                                  for b in self.month_bars],
-                                width=CHART_W, height=CHART_H,
-                            ),
-                            gap=8,
-                        ),
-                        variant="card", padding=24, width=CHART_CARD_W,
-                    ),
-                    Container(
-                        Column(
-                            Text("Where bookings stand", variant="heading"),
-                            Text(f"{self.counted} bookings. \"To update\" "
-                                 "are past visits nobody marked visited, "
-                                 "no-show or cancelled.", variant="caption"),
-                            Canvas(
-                                Line(x1=0, y1=CHART_H - 28, x2=CHART_W,
-                                     y2=CHART_H - 28, stroke=AXIS),
-                                *[Rect(x=b["x"], y=b["y"], w=b["w"],
-                                       h=b["h"], fill=b["fill"], radius=4)
-                                  for b in self.status_bars],
-                                *[CanvasText(b["value"], x=b["cx"],
-                                             y=b["y"] - 8, fill=AXIS,
-                                             font="12px sans-serif",
-                                             align="center")
-                                  for b in self.status_bars],
-                                *[CanvasText(b["label"], x=b["cx"],
-                                             y=CHART_H - 8, fill=AXIS,
-                                             font="12px sans-serif",
-                                             align="center")
-                                  for b in self.status_bars],
-                                width=CHART_W, height=CHART_H,
+                            Text("Bookings", variant="heading"),
+                            Tabs(
+                                Tab("By month", Column(
+                                    Text("Booked visits by visit date, "
+                                         "cancellations left out. The last "
+                                         "bar is next month, still filling "
+                                         "up.", variant="caption"),
+                                    Canvas(
+                                        Line(x1=0, y1=CHART_H - 28, x2=CHART_W,
+                                             y2=CHART_H - 28, stroke=AXIS),
+                                        *[Rect(x=b["x"], y=b["y"], w=b["w"],
+                                               h=b["h"], fill=b["fill"], radius=4)
+                                          for b in self.month_bars],
+                                        *[CanvasText(b["value"], x=b["cx"],
+                                                     y=b["y"] - 8, fill=AXIS,
+                                                     font="12px sans-serif",
+                                                     align="center")
+                                          for b in self.month_bars],
+                                        *[CanvasText(b["label"], x=b["cx"],
+                                                     y=CHART_H - 8, fill=AXIS,
+                                                     font="12px sans-serif",
+                                                     align="center")
+                                          for b in self.month_bars],
+                                        width=CHART_W, height=CHART_H,
+                                    ),
+                                    gap=8,
+                                ), icon="chart-bar"),
+                                Tab("By status", Column(
+                                    Text(f"{self.counted} bookings. \"To "
+                                         "update\" are past visits nobody "
+                                         "marked visited, no-show or "
+                                         "cancelled.", variant="caption"),
+                                    Canvas(
+                                        Line(x1=0, y1=CHART_H - 28, x2=CHART_W,
+                                             y2=CHART_H - 28, stroke=AXIS),
+                                        *[Rect(x=b["x"], y=b["y"], w=b["w"],
+                                               h=b["h"], fill=b["fill"], radius=4)
+                                          for b in self.status_bars],
+                                        *[CanvasText(b["value"], x=b["cx"],
+                                                     y=b["y"] - 8, fill=AXIS,
+                                                     font="12px sans-serif",
+                                                     align="center")
+                                          for b in self.status_bars],
+                                        *[CanvasText(b["label"], x=b["cx"],
+                                                     y=CHART_H - 8, fill=AXIS,
+                                                     font="12px sans-serif",
+                                                     align="center")
+                                          for b in self.status_bars],
+                                        width=CHART_W, height=CHART_H,
+                                    ),
+                                    gap=8,
+                                ), icon="list-check"),
                             ),
                             gap=8,
                         ),
