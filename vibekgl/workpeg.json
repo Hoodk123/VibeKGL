@@ -25,5 +25,93 @@
   },
   "scopes": [
     "files"
+  ],
+  "actions": [
+    {
+      "name": "list_bookings",
+      "title": "List bookings",
+      "description": "Lists the host's bookings: tourist, experience, visit date, guests, amount in RWF, status (reserved, confirmed, visited, no_show, cancelled), paid, refund_due and notes. Rows whose tourist name starts with DEMO are sample data.",
+      "risk": "read",
+      "via": {
+        "table": "bookings",
+        "operation": "list",
+        "fields": {
+          "tourist_name": "tourist_name",
+          "experience": "experience",
+          "visit_date": "visit_date",
+          "guests": "guests",
+          "amount": "amount",
+          "currency": "currency",
+          "status": "status",
+          "paid": "paid",
+          "refund_due": "refund_due",
+          "notes": "notes"
+        },
+        "filters": [
+          "status",
+          "paid"
+        ]
+      },
+      "parameters": {
+        "type": "object",
+        "properties": {}
+      }
+    },
+    {
+      "name": "list_receipts",
+      "title": "List receipts",
+      "description": "Lists the receipts the host issued: receipt number, booking reference, tourist, service, quantity, total and VAT included in RWF, and how the tourist paid.",
+      "risk": "read",
+      "via": {
+        "table": "receipts",
+        "operation": "list",
+        "fields": {
+          "number": "number",
+          "reference": "reference",
+          "tourist_name": "tourist_name",
+          "service": "service",
+          "quantity": "quantity",
+          "total": "total",
+          "vat": "vat",
+          "paid_via": "paid_via"
+        }
+      },
+      "parameters": {
+        "type": "object",
+        "properties": {}
+      }
+    },
+    {
+      "name": "mark_booking_paid",
+      "title": "Mark a booking paid",
+      "description": "Marks one booking as paid, with the amount in RWF the tourist paid the host directly (MoMo or cash). Changes only paid and amount.",
+      "risk": "write",
+      "via": {
+        "table": "bookings",
+        "operation": "update",
+        "fields": {
+          "paid": "paid",
+          "amount": "amount"
+        }
+      },
+      "parameters": {
+        "type": "object",
+        "properties": {}
+      },
+      "confirm": "Mark booking {id} paid, at RWF {amount}?"
+    }
+  ],
+  "skills": [
+    {
+      "name": "earnings-report",
+      "version": "1.0.0",
+      "title": "Earnings report",
+      "instructions": "Act as the bookkeeper for a VibeKGL host in Kigali. All money is in Rwandan francs (RWF). VibeKGL takes no payment: tourists pay the host directly by MoMo or cash, and the host marks a booking paid.\n\nRead every booking with list_bookings before giving any total. A list returns at most 200 rows; while the result says there are more, call it again with the next offset, and only then add up.\n\nRules, the same as the host's dashboard:\n- Earned: bookings with paid true and refund_due not true. A cancelled booking that was paid and not refunded still counts.\n- Earned this month: the same, with a visit date in the current month.\n- Owed back: bookings with refund_due true; add up their amounts.\n- Expected: bookings with status reserved or confirmed, a visit date today or later, and paid not true.\n- Unpaid past visits: status visited with paid not true. These are money to collect.\n- Rows whose tourist name starts with DEMO are sample data. Keep them apart from real bookings and label any figure that includes them as DEMO.\n\nShow the working: a short table of the bookings counted (tourist, experience, visit date, amount), then the sum, then the answer in one line, written like RWF 84,000. When asked which experience earns most, group the earned bookings by experience.\n\nUse only amounts in the rows. If a paid booking has amount 0 or no amount, say so and leave it out of the sum rather than guessing a price.\n\nTo mark a booking paid, use mark_booking_paid only after the host has named the booking and the amount in this conversation.",
+      "tools": [
+        "list_bookings",
+        "list_receipts",
+        "mark_booking_paid"
+      ]
+    }
   ]
 }
