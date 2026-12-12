@@ -274,6 +274,13 @@ class BookingsPage(App):
             toast(e.message, kind="danger")
         self.saving = False
 
+    def reference(self, notes):
+        """The reference the tourist was given: the first 8 characters of
+        the request id after "web:". Bookings added here have none."""
+        if notes[:4] == WEB_MARK:
+            return notes[4:12].upper()
+        return ""
+
     def open_booking(self, row_id):
         navigate(biz_url(f"/bookings/{row_id}"))
 
@@ -396,6 +403,7 @@ class BookingsPage(App):
         else:
             return Table(
                 TableHeader(
+                    TableCell(title="Reference"),
                     TableCell(title="Tourist"),
                     TableCell(title="Experience"),
                     TableCell(title="Visit"),
@@ -406,6 +414,9 @@ class BookingsPage(App):
                     TableCell(title=""),
                 ),
                 *[TableRow(
+                    TableCell(Text(self.reference(r["data"].get("notes", "")
+                                                  or ""),
+                                   variant="code")),
                     TableCell(Text(r["data"]["tourist_name"],
                                    weight="medium")),
                     TableCell(Text(r["data"]["experience"])),

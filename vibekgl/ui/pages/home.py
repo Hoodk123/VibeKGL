@@ -1,16 +1,30 @@
 """Home: the host's dashboard. Headline numbers and two charts over the
 bookings table, all computed in handlers into State; build() only draws.
-"Add demo data" fills empty tables on request, never on load."""
+"Add demo data" fills empty tables on request, never on load.
+
+Visits & receipts: every booking from the public site, by the reference the
+tourist was given. Once the host has served them, "Issue receipt" asks the
+VibeKGL API to email the receipt (the API holds the tourist's email from the
+booking, so it never passes through here), records it in the Receipts table
+and marks the booking visited and paid. It needs the public-site session
+from the Public site page, which the Store keeps for this business only."""
 from workpeg.ui import (
     App, State, Padding, Column, Row, Wrap, Container, Text, Button,
-    Canvas, Rect, Line, CanvasText, biz_url, dates, navigate,
-    on_table_change, set_title, store, toast, workpeg,
+    Canvas, Rect, Line, CanvasText, Table, TableHeader, TableRow, TableCell,
+    Tag, Icon, Spacer, Expanded, Modal, Form, Field, Input, TextInput,
+    MoneyInput, Select, biz_url, dates, http, navigate, on_table_change,
+    route, set_title, store, toast, workpeg, required, numeric,
 )
 
-from components import EmptyState, ErrorState, LoadingState, StatCard
+from components import (
+    EmptyState, ErrorState, LoadingState, StatCard, StatusTag,
+)
 
 TOURISTS = "tourists"
 BOOKINGS = "bookings"
+RECEIPTS = "receipts"
+API = "https://vibekgl.netlify.app/api/v1"   # not a secret; as in sync.py
+WEB_MARK = "web:"              # notes of a booking from the public site
 LIMIT = 1000                   # the window of bookings the numbers cover
 CHART_W = 480
 CHART_H = 240
@@ -36,10 +50,24 @@ class HomePage(App):
     revenue_bars = State([])       # [{x, y, w, h, fill, label, value}]
     status_bars = State([])
     demo_busy = State(False)
+    business_id = State("")
+    receipts_table = State("")
+    visits = State([])             # bookings from the public site, by ref
+    issuing = State(False)
+    sending = State(False)
+    visit_id = State(0)
+    visit_ref = State("")
+    visit_tourist = State("")
+    service = State("")
+    quantity = State("1")
+    unit_price = State("")
+    paid_via = State("cash")
+    tin = State("")
 
     async def on_mount(self):
         store.page_title = "Home"
         set_title("Home")
+        self.business_id = route.business_id   # capture before any await
         on_table_change(self.changed)      # register BEFORE the first await
         await self.load()
 
@@ -65,6 +93,14 @@ class HomePage(App):
                 self.booking_count = len(rows)
                 self.windowed = len(rows) == LIMIT
                 self.compute(rows)
+                if self.receipts_table == "":
+                    r = await workpeg.get_tables(RECEIPTS)
+                    self.receipts_table = r[0]["uuid"] if len(r) > 0 else ""
+                issued = []
+                if self.receipts_table != "":
+                    issued = await workpeg.get_rows(self.receipts_table,
+                                                    limit=LIMIT)
+                self.compute_visits(rows, issued)
             self.error = ""
         except Exception as e:
             self.error = e.message
@@ -152,6 +188,177 @@ class HomePage(App):
             {"label": "No-show", "value": counts["no_show"]},
             {"label": "Cancelled", "value": counts["cancelled"]},
         ], ["#3b82f6", "#8b5cf6", "#16a34a", "#d97706", "#dc2626"], False)
+
+    def compute_visits(self, rows, issued):
+        numbers = {}
+        for x in issued:
+            numbers[x["data"].get("reference", "")] = \
+                x["data"].get("number", "")
+        out = []
+        for r in rows:
+            notes = r["data"].get("notes", "") or ""
+            if notes[:4] == WEB_MARK:
+                ref = notes[4:12].upper()
+                out.append({
+                    "id": r["id"], "ref": ref,
+                    "tourist": r["data"]["tourist_name"],
+                    "experience": r["data"]["experience"],
+                    "visit": r["data"]["visit_date"],
+                    "status": r["data"].get("status", "reserved"),
+                    "amount": r["data"].get("amount", 0) or 0,
+                    "number": numbers.get(ref, ""),
+                })
+        self.visits = out
+
+    def connected(self):
+        return (store.api_token != "" and
+                store.api_business == self.business_id)
+
+    def open_sync(self):
+        navigate(biz_url("/sync"))
+
+    def open_issue(self, row_id):
+        v = next((x for x in self.visits if x["id"] == row_id), None)
+        if v is None:
+            return
+        self.visit_id = v["id"]
+        self.visit_ref = v["ref"]
+        self.visit_tourist = v["tourist"]
+        self.service = v["experience"]
+        self.quantity = "1"
+        self.unit_price = f"{v['amount']:.0f}" if v["amount"] > 0 else ""
+        self.paid_via = "cash"
+        self.issuing = True
+
+    def close_issue(self):
+        if not self.sending:
+            self.issuing = False
+
+    def set_service(self, value):
+        self.service = value
+
+    def set_quantity(self, value):
+        self.quantity = value
+
+    def set_unit_price(self, value):
+        self.unit_price = value
+
+    def set_paid_via(self, value):
+        self.paid_via = value
+
+    def set_tin(self, value):
+        self.tin = value
+
+    async def send_receipt(self, values):
+        if self.sending:
+            return
+        if not self.connected():
+            toast("Connect on the Public site page first, then issue the "
+                  "receipt.", kind="warning")
+            return
+        self.sending = True
+        try:
+            qty = int(self.quantity) if self.quantity != "" else 1
+            price = int(float(self.unit_price)) if self.unit_price != "" \
+                else 0
+            got = await http.post(API + "/peg/receipts", {
+                "reference": self.visit_ref,
+                "service": values["service"],
+                "quantity": qty,
+                "unit_price": price,
+                "paid_via": self.paid_via,
+                "business_name": store.business,
+                "tin": self.tin.strip(),
+            }, auth=store.api_token)
+            number = got.get("number", "")
+            total = got.get("total", qty * price)
+            await self.record(number, values["service"], qty, total,
+                              got.get("vat", 0), got.get("sent_to", ""))
+            await self.mark_served(self.visit_id, total)
+            if got.get("already", False):
+                toast(f"Receipt {number} was already issued for this "
+                      "booking.", kind="info")
+            elif got.get("sent", False):
+                toast(f"Receipt {number} emailed to "
+                      f"{got.get('sent_to', '')}", kind="success")
+            else:
+                toast(f"Receipt {number} issued. {got.get('reason', '')}",
+                      kind="warning")
+            self.issuing = False
+        except Exception as e:
+            if e.status == 401:
+                store.api_token = ""
+                store.api_business = ""
+                toast("Your session with the public site ended. Connect "
+                      "again on the Public site page.", kind="warning")
+            else:
+                toast(e.message, kind="danger")
+        self.sending = False
+        await self.load()
+
+    async def record(self, number, service, qty, total, vat, sent_to):
+        """Keep the receipt in this business's Receipts table, once."""
+        if self.receipts_table == "":
+            found = await workpeg.get_tables(RECEIPTS)
+            self.receipts_table = found[0]["uuid"] if len(found) > 0 else ""
+        if self.receipts_table == "":
+            try:
+                made = await workpeg.create_table({
+                    "name": "Receipts",
+                    "namespace": RECEIPTS,
+                    "alias": RECEIPTS,
+                    "permission": "760",
+                    "columns": [
+                        {"id": "number", "name": "Receipt", "type": "text",
+                         "position": 1000, "required": True},
+                        {"id": "reference", "name": "Reference",
+                         "type": "text", "position": 2000,
+                         "required": True},
+                        {"id": "tourist_name", "name": "Tourist",
+                         "type": "text", "position": 3000},
+                        {"id": "service", "name": "Service", "type": "text",
+                         "position": 4000},
+                        {"id": "quantity", "name": "Quantity",
+                         "type": "number", "position": 5000},
+                        {"id": "total", "name": "Total (RWF)",
+                         "type": "number", "position": 6000},
+                        {"id": "vat", "name": "VAT included (RWF)",
+                         "type": "number", "position": 7000},
+                        {"id": "paid_via", "name": "Paid by",
+                         "type": "text", "position": 8000},
+                        {"id": "emailed_to", "name": "Emailed to",
+                         "type": "text", "position": 9000},
+                    ],
+                })
+                self.receipts_table = made["uuid"]
+            except Exception as e:
+                found = await workpeg.get_tables(RECEIPTS)  # made meanwhile?
+                if len(found) == 0:
+                    toast(e.message, kind="danger")
+                    return
+                self.receipts_table = found[0]["uuid"]
+        rows = await workpeg.get_rows(self.receipts_table, limit=LIMIT)
+        if any(r for r in rows if r["data"].get("number", "") == number):
+            return
+        top = rows[0]["position"] if len(rows) > 0 else 0
+        await workpeg.add_row(self.receipts_table, {
+            "data": {"number": number, "reference": self.visit_ref,
+                     "tourist_name": self.visit_tourist, "service": service,
+                     "quantity": qty, "total": total, "vat": vat,
+                     "paid_via": self.paid_via, "emailed_to": sent_to},
+            "position": top + 1000,
+        })
+
+    async def mark_served(self, row_id, total):
+        """The tourist was served and paid: the booking says so."""
+        row = await workpeg.get_row(self.bookings_table, row_id)
+        data = {}
+        for key in row["data"]:
+            data[key] = row["data"][key]
+        data["status"] = "visited"
+        data["paid"] = True
+        data["amount"] = total
+        await workpeg.update_row(self.bookings_table, row_id, {"data": data})
 
     def bars(self, items, colors, is_money):
         """Bar geometry for a CHART_W x CHART_H canvas: 24 px above for the
@@ -317,6 +524,8 @@ class HomePage(App):
                     gap=16, align="center",
                 ),
                 self.body(),
+                Modal(self.issue_form(), open=self.issuing,
+                      on_close=self.close_issue, title="Issue a receipt"),
                 gap=24,
             ),
             all=24,
@@ -418,8 +627,120 @@ class HomePage(App):
                     ),
                     spacing=16,
                 ),
+                Container(
+                    Column(
+                        Text("Visits & receipts", variant="heading"),
+                        Text("Bookings from the public site, by the "
+                             "reference the tourist was given. Once you "
+                             "have served them, issue the receipt: it is "
+                             "emailed to them at once.", variant="caption"),
+                        self.connect_hint(),
+                        self.visits_table(),
+                        gap=16,
+                    ),
+                    variant="card", padding=24,
+                ),
                 gap=24,
             )
+
+    def connect_hint(self):
+        if self.connected():
+            return Row(
+                Icon("circle-check", size=16),
+                Text("Connected: receipts are emailed as you issue them.",
+                     variant="muted"),
+                gap=8, align="center",
+            )
+        else:
+            return Row(
+                Icon("plug-connected", size=16),
+                Expanded(Text("Connect on the Public site page to email "
+                              "receipts.", variant="muted")),
+                Button("Open Public site", variant="outline-gray", size="sm",
+                       on_click=self.open_sync),
+                gap=8, align="center",
+            )
+
+    def visits_table(self):
+        if len(self.visits) == 0:
+            return Text("No bookings from the public site yet. When tourists "
+                        "book there, they appear here with their reference.",
+                        variant="muted")
+        else:
+            return Table(
+                TableHeader(
+                    TableCell(title="Reference"),
+                    TableCell(title="Tourist"),
+                    TableCell(title="Experience"),
+                    TableCell(title="Visit"),
+                    TableCell(title="Status"),
+                    TableCell(title="Receipt"),
+                ),
+                *[TableRow(
+                    TableCell(Text(v["ref"], variant="code")),
+                    TableCell(Text(v["tourist"], weight="medium")),
+                    TableCell(Text(v["experience"])),
+                    TableCell(Text(dates.format(v["visit"], "medium"),
+                                   variant="muted")),
+                    TableCell(StatusTag(v["status"])),
+                    TableCell(
+                        Row(
+                            Tag(v["number"], tone="success",
+                                visible=v["number"] != ""),
+                            Button("Issue receipt", variant="outline-gray",
+                                   size="sm", icon="receipt",
+                                   visible=v["number"] == "",
+                                   on_click=lambda: self.open_issue(v["id"])),
+                            gap=8,
+                        ),
+                    ),
+                ) for v in self.visits],
+                search="Search references",
+                sortable=True,
+                page_size=10,
+            )
+
+    def send_button(self):
+        if self.sending:
+            return Button("Sending...", disabled=True)
+        else:
+            return Button("Issue and email", icon="send", kind="submit")
+
+    def issue_form(self):
+        return Form(
+            Text(f"{self.visit_tourist}, reference {self.visit_ref}",
+                 variant="muted"),
+            Field("service",
+                  TextInput(value=self.service, on_change=self.set_service),
+                  label="Service", validators=[required]),
+            Field("quantity",
+                  TextInput(value=self.quantity, on_change=self.set_quantity,
+                            type="number"),
+                  label="Quantity", validators=[required, numeric]),
+            Field("unit_price",
+                  MoneyInput(value=self.unit_price,
+                             on_change=self.set_unit_price, currency="RWF"),
+                  label="Price each, VAT included", validators=[required]),
+            Select(options=[
+                {"value": "cash", "label": "Cash"},
+                {"value": "momo", "label": "MTN MoMo"},
+                {"value": "card", "label": "Card"},
+            ], value=self.paid_via, on_change=self.set_paid_via,
+                label="Paid by"),
+            Input(TextInput(value=self.tin, on_change=self.set_tin),
+                  label="Your TIN (optional)",
+                  hint="9 digits; printed on the receipt."),
+            Text("This is your business's receipt, not an EBM tax invoice.",
+                 variant="caption"),
+            Row(
+                Spacer(),
+                Button("Cancel", variant="outline-gray",
+                       on_click=self.close_issue),
+                self.send_button(),
+                gap=8,
+            ),
+            on_submit=self.send_receipt,
+        )
 
     def demo_button(self):
         if self.demo_busy:

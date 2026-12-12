@@ -35,6 +35,11 @@ services:
       # callback to https://vibekgl.netlify.app/api/v1/workpeg/permissions.
       - key: WORKPEG_PERMISSION_SECRET
         sync: false
+      # Receipts by email: a Gmail address and its Google app password.
+      - key: GMAIL_USER
+        sync: false
+      - key: GMAIL_APP_PASSWORD
+        sync: false
       - key: VIBEKGL_PEG_ORIGINS
         value: https://vibekgl.workpeg.com,https://vibekgl.dev.workpeg.com
       - key: VIBEKGL_SITE_ORIGINS

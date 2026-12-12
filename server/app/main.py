@@ -19,7 +19,7 @@ from fastapi import BackgroundTasks, FastAPI, Header, Request
 from fastapi.responses import HTMLResponse, JSONResponse, Response
 from pydantic import BaseModel, Field
 
-from . import inbound, security, store
+from . import inbound, receipts, security, store
 
 app = FastAPI(title="VibeKGL API", docs_url=None, redoc_url=None)
 
@@ -233,6 +233,61 @@ def live_status(authorization: Optional[str] = Header(None)):
     return {"live": store.live_for(who[0]), "waiting": len(store.undelivered_for(who[0]))}
 
 
+class ReceiptIn(BaseModel):
+    reference: str = Field(pattern=r"^[A-Fa-f0-9]{8}$")
+    service: str = Field(min_length=1, max_length=120)
+    quantity: int = Field(1, ge=1, le=100)
+    unit_price: int = Field(ge=0, le=100_000_000)      # whole RWF
+    paid_via: str = Field(pattern=r"^(cash|momo|card)$")
+    business_name: str = Field("", max_length=80)
+    tin: str = Field("", pattern=r"^(\d{9})?$")       # Rwanda TINs are 9 digits
+    resend: bool = False
+
+
+@app.post("/api/v1/peg/receipts")
+def issue_receipt(body: ReceiptIn, request: Request, authorization: Optional[str] = Header(None)):
+    """Issue the receipt for a served booking and email it to the tourist."""
+    who = _peg(authorization)
+    if not who:
+        return problem(401, "token-invalid", "Sign in again.")
+    if not security.allow(f"receipt:{who[0]}", 30):
+        return problem(429, "slow-down", "Too many receipts at once. Try again in a minute.")
+    booking = store.business_booking(who[0], body.reference)
+    if not booking:
+        return problem(404, "no-such-booking",
+                       "No booking from the public site has that reference here, "
+                       "or it is older than 90 days.")
+    email = (booking["data"].get("email") or "").strip()
+    held = store.receipt_for(who[0], body.reference)
+    if held and not body.resend:
+        return {"number": held["number"], "sent": held["sent_at"] is not None,
+                "sent_to": receipts.mask(email) if email else "", "already": True}
+    data = held or store.add_receipt(who[0], body.reference, {
+        "reference": body.reference.upper(),
+        # One line: it goes into the email's From header.
+        "business_name": " ".join(body.business_name.split()) or "Your host",
+        "tin": body.tin,
+        "tourist_name": booking["data"].get("tourist_name", ""),
+        "email": email,
+        "visit_date": booking["data"].get("visit_date", ""),
+        "service": " ".join(body.service.split()),
+        "quantity": body.quantity,
+        "unit_price": body.unit_price,
+        "paid_via": body.paid_via,
+        **receipts.totals(body.quantity, body.unit_price),
+    })
+    sent = receipts.send(data)
+    if sent:
+        store.mark_receipt_sent(who[0], data["number"])
+    reason = ""
+    if not sent:
+        reason = ("The tourist gave no email; give them the receipt number." if not email
+                  else "Email is not set up on the public site yet." if not receipts.mail_configured()
+                  else "Gmail did not accept the email. Try Resend in a moment.")
+    return {"number": data["number"], "sent": sent, "sent_to": receipts.mask(email) if email else "",
+            "total": data["total"], "vat": data["vat"], "reason": reason, "already": False}
+
+
 # ========================================================= workpeg callback
 @app.post("/api/v1/workpeg/permissions")
 async def workpeg_permissions(request: Request, background: BackgroundTasks):
@@ -339,4 +394,5 @@ def health():
         storage = store.kind()
     except Exception:
         storage = "unavailable"
-    return {"ok": True, "storage": storage, "live_bookings": inbound.configured()}
+    return {"ok": True, "storage": storage, "live_bookings": inbound.configured(),
+            "receipt_mail": receipts.mail_configured()}

@@ -67,12 +67,22 @@ CREATE TABLE IF NOT EXISTS inbound_keys (
     sequence INTEGER NOT NULL,
     updated_at {float} NOT NULL
 );
+CREATE TABLE IF NOT EXISTS receipts (
+    business TEXT NOT NULL,
+    number TEXT NOT NULL,
+    reference TEXT NOT NULL,
+    data TEXT NOT NULL,
+    issued_at {float} NOT NULL,
+    sent_at {float},
+    PRIMARY KEY (business, number),
+    UNIQUE (business, reference)
+);
 CREATE TABLE IF NOT EXISTS deliveries (
     delivery TEXT PRIMARY KEY,
     expires_at {float} NOT NULL
 );
 """
-TABLES = ("places", "bookings", "signins", "members", "inbound_keys", "deliveries")
+TABLES = ("places", "bookings", "signins", "members", "inbound_keys", "deliveries", "receipts")
 # Columns added after a database was first made: (table, column, sql type).
 ADDED = (("signins", "business", "TEXT NOT NULL DEFAULT ''"),
          ("bookings", "delivered_at", "{float}"),
@@ -285,6 +295,48 @@ def booking_by_reference(reference: str):
             "delivered_via": r["delivered_via"]}
 
 
+def business_booking(business: str, reference: str):
+    """booking_by_reference, but only for this business's own bookings."""
+    b = booking_by_reference(reference)
+    if not b:
+        return None
+    r = _run("SELECT business FROM bookings WHERE id = ?", (b["id"],)).fetchone()
+    return b if r and r["business"] == business else None
+
+
+# --------------------------------------------------------------- receipts
+def receipt_for(business: str, reference: str):
+    r = _run("SELECT number, data, issued_at, sent_at FROM receipts"
+             " WHERE business = ? AND reference = ?", (business, reference.upper())).fetchone()
+    if not r:
+        return None
+    return {**json.loads(r["data"]), "number": r["number"], "issued_at": r["issued_at"],
+            "sent_at": r["sent_at"]}
+
+
+def add_receipt(business: str, reference: str, data: dict) -> dict:
+    """Numbers the receipt VK-<year>-<00001>, counting per business and year.
+    One receipt per booking: asking again returns the first one."""
+    with _tx():
+        held = receipt_for(business, reference)
+        if held:
+            return held
+        now = time.time()
+        prefix = f"VK-{time.strftime('%Y', time.gmtime(now))}-"
+        n = _run("SELECT COUNT(*) AS n FROM receipts WHERE business = ? AND number LIKE ?",
+                 (business, prefix + "%")).fetchone()["n"]
+        number = f"{prefix}{n + 1:05d}"
+        _run("INSERT INTO receipts (business, number, reference, data, issued_at, sent_at)"
+             " VALUES (?,?,?,?,?,NULL)",
+             (business, number, reference.upper(), json.dumps(data), now))
+    return {**data, "number": number, "issued_at": now, "sent_at": None}
+
+
+def mark_receipt_sent(business: str, number: str) -> None:
+    _run("UPDATE receipts SET sent_at = ? WHERE business = ? AND number = ?",
+         (time.time(), business, number))
+
+
 # ---------------------------------------------------------- inbound keys
 def remember_delivery(delivery: str, ttl: int = 600) -> bool:
     """False when this Workpeg delivery id was seen in the last ttl seconds."""
@@ -333,10 +385,15 @@ def live_for(business: str) -> bool:
                 (business,)).fetchone() is not None
 
 
-def purge_old(days: int = 14) -> None:
-    """Outsiders' data is held only until collected; drop anything stale."""
+def purge_old(days: int = 14, kept_days: int = 90) -> None:
+    """Outsiders' data is held only as long as needed: a request nobody
+    collected for 14 days goes, and one the host has goes after 90 days,
+    the window in which a receipt can still be issued for it."""
+    now = time.time()
     with _lock:
-        _run("DELETE FROM bookings WHERE created_at < ?", (time.time() - days * 86400,))
+        _run("DELETE FROM bookings WHERE delivered_at IS NULL AND created_at < ?",
+             (now - days * 86400,))
+        _run("DELETE FROM bookings WHERE created_at < ?", (now - kept_days * 86400,))
         _run("DELETE FROM signins WHERE expires_at < ?", (time.time(),))
 
 

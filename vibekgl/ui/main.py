@@ -72,7 +72,10 @@ class Landing(App):
 
 class Main(Router):
     # page_title is written by each page and shown in the Scaffold's top bar.
-    store = Store(business="", page_title="")
+    # api_token is the public site's short-lived session (an hour), kept in
+    # memory only and only with the business it was given for (api_business):
+    # a page uses it only while that business is the one open.
+    store = Store(business="", page_title="", api_token="", api_business="")
     routes = [
         Route("/", Landing),
         Shell(AppShell, "/b/[business_id]", [

@@ -4,9 +4,11 @@ reads Workpeg tables; this page is the only bridge.
 
 Workpeg is the guard: a business connects with Sign in with Workpeg, bound to
 the business this page is open in, and the API gives back a short-lived token
-for that business only. The token is kept in State only, so it is gone when
-the page or the business changes. A development code is offered only while
-the API still accepts one."""
+for that business only. The token is kept in memory only (State, and the
+Store with the business it belongs to, so Home can email receipts with it);
+it is never written to a cookie or storage, and a page uses it only while its
+business is open. A development code is offered only while the API still
+accepts one."""
 from workpeg.ui import (
     App, State, Padding, Column, Row, Wrap, Container, Spacer, Text, Button,
     Icon, Input, TextInput, Spinner, SignInWithWorkpeg, http, route,
@@ -49,7 +51,17 @@ class SyncPage(App):
         self.business = route.business_id
         store.page_title = "Public site"
         set_title("Public site")
-        await self.wake()
+        if store.api_token != "" and store.api_business == self.business:
+            self.token = store.api_token
+            self.awake = True
+        else:
+            await self.wake()
+
+    def keep(self, token):
+        """Mirror the session into the Store, tied to this business."""
+        self.token = token
+        store.api_token = token
+        store.api_business = self.business if token != "" else ""
 
     async def wake(self):
         """Ask the API which sign-ins it accepts. The first call after a quiet
@@ -85,14 +97,14 @@ class SyncPage(App):
     def lost_token(self, e):
         """True when the API refused the token; the page then asks again."""
         if e.status == 401:
-            self.token = ""
+            self.keep("")
             self.expired = True
             self.error = "Your session with the public site ended."
             return True
         return False
 
     def connected(self, got):
-        self.token = got.get("token", "") or ""
+        self.keep(got.get("token", "") or "")
         self.expired = False
         self.code = ""
         if self.token == "":
@@ -158,7 +170,7 @@ class SyncPage(App):
         self.busy = ""
 
     def disconnect(self):
-        self.token = ""
+        self.keep("")
         self.expired = False
         self.error = ""
 
