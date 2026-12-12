@@ -58,6 +58,22 @@ export const photoCredits: PhotoCredit[] = [
     alt: 'The workspace Bookings page: a table of sample bookings with tourist, experience, visit date, guests, amount and status, and filters for upcoming, visited, no-show and cancelled.',
     ...TEAM,
   },
+  {
+    file: 'supermarket.webp',
+    alt: 'A supermarket aisle with shelves of breakfast cereals, tea and packaged food on both sides and fridges at the far end.',
+    author: 'Franki Chamaki',
+    source: 'Unsplash',
+    license: 'Unsplash License',
+    url: 'https://unsplash.com/photos/grocery-store-aisle-with-stocked-shelves-ivfp_yxZuYQ',
+  },
+  {
+    file: 'local-crafts.webp',
+    alt: 'A market stall hung with paintings, woven baskets and embroidered textiles, with a shopper walking past.',
+    author: 'mathieu gauzy',
+    source: 'Unsplash',
+    license: 'Unsplash License',
+    url: 'https://unsplash.com/photos/art-and-crafts-displayed-at-a-bustling-marketplace-stall-qLT3rBVwiLY',
+  },
 ]
 
 /** Credits grouped by who took the photos, for one short footer line. */
