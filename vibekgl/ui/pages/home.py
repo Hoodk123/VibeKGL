@@ -244,6 +244,7 @@ class HomePage(App):
             return
         self.sending = True
         try:
+            await self.ensure_on_site(row_id)
             await http.post(API + "/peg/checkins", {"reference": v["ref"]},
                             auth=store.api_token)
             row = await workpeg.get_row(self.bookings_table, row_id)
@@ -261,13 +262,33 @@ class HomePage(App):
                 toast("Your session with the public site ended. Connect "
                       "again on the Public site page.", kind="warning")
             elif e.status == 404:
-                toast("The public site does not have this booking. It may "
-                      "be older than check-in and receipts, or the public "
-                      "site is not updated yet.", kind="warning")
+                toast("The public site could not find this booking, even "
+                      "after sending it again. Collect bookings, then try "
+                      "again.", kind="warning")
             else:
                 toast(e.message, kind="danger")
         self.sending = False
         await self.load()
+
+    async def ensure_on_site(self, row_id):
+        """Send this booking, as the Workpeg table holds it, back to the
+        public site. The site keeps it if it already has it, and puts it
+        back if it lost it (bookings collected before check-in existed were
+        deleted there), so check-in and receipts work for every booking."""
+        row = await workpeg.get_row(self.bookings_table, row_id)
+        d = row["data"]
+        notes = d.get("notes", "") or ""
+        if notes[:4] != WEB_MARK:
+            return
+        guests = d.get("guests", 1) or 1
+        await http.post(API + "/peg/bookings/restore", {
+            "booking_id": notes[4:40],
+            "tourist_name": d.get("tourist_name", "") or "Tourist",
+            "experience": d.get("experience", "") or "",
+            "visit_date": (d.get("visit_date", "") or "")[:10],
+            "guests": guests if guests <= 30 else 30,
+            "notes": notes[:2000],
+        }, auth=store.api_token)
 
     def show_qr(self, row_id):
         v = next((x for x in self.visits if x["id"] == row_id), None)
@@ -309,6 +330,7 @@ class HomePage(App):
             qty = int(self.quantity) if self.quantity != "" else 1
             price = int(float(self.unit_price)) if self.unit_price != "" \
                 else 0
+            await self.ensure_on_site(self.visit_id)
             got = await http.post(API + "/peg/receipts", {
                 "reference": self.visit_ref,
                 "service": values["service"],
@@ -340,9 +362,9 @@ class HomePage(App):
                 toast("Your session with the public site ended. Connect "
                       "again on the Public site page.", kind="warning")
             elif e.status == 404:
-                toast("The public site does not have this booking. It may "
-                      "be older than check-in and receipts, or the public "
-                      "site is not updated yet.", kind="warning")
+                toast("The public site could not find this booking, even "
+                      "after sending it again. Collect bookings, then try "
+                      "again.", kind="warning")
             else:
                 toast(e.message, kind="danger")
         self.sending = False

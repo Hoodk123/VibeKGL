@@ -110,3 +110,23 @@ def test_public_phone_is_cleaned():
     c.put("/api/v1/peg/places", headers=h, json={"places": [
         {**PLACE, "phone": "call me"}]})
     assert place()["phone"] == ""
+
+
+def test_peg_restores_a_booking_the_store_lost():
+    h = token()
+    c.put("/api/v1/peg/places", headers=h, json={"places": [PLACE]})
+    bid = "95ed86f6-1111-4222-8333-444455556666"
+    body = {"booking_id": bid, "tourist_name": "hendrick",
+            "experience": PLACE["name"], "visit_date": "2027-01-01", "guests": 1,
+            "notes": f"web:{bid} From the public site. hen@example.com +250788"}
+    assert c.post("/api/v1/peg/checkins", headers=h,
+                  json={"reference": "95ED86F6"}).status_code == 404
+    r = c.post("/api/v1/peg/bookings/restore", headers=h, json=body)
+    assert r.status_code == 200 and r.json()["reference"] == "95ED86F6"
+    assert c.post("/api/v1/peg/bookings/restore", headers=h, json=body).status_code == 200
+    assert c.post("/api/v1/peg/checkins", headers=h,
+                  json={"reference": "95ED86F6"}).status_code == 200
+    from app import store
+    b = store.booking_by_reference("95ED86F6")
+    assert b["data"]["email"] == "hen@example.com" and b["place_id"] == PLACE["id"]
+    assert c.post("/api/v1/peg/bookings/restore", json=body).status_code == 401
