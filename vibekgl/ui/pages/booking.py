@@ -1,9 +1,16 @@
 """One booking: read it, mark it visited or a no-show, cancel it after
-asking (a paid booking then owes a refund), edit it, or delete it."""
+asking (a paid booking then owes a refund), edit it, or delete it.
+
+A booking from the public site keeps its origin at the head of Notes:
+"web:<request id> From the public site. <email> <phone>", then anything
+the tourist or host added. Collect bookings, check-in and receipts find the
+booking by that head, so this page shows it as a reference and contact
+details, lets the host edit only the rest, and writes the head back
+unchanged."""
 from workpeg.ui import (
     App, State, Padding, Column, Row, Wrap, Container, ConstrainedBox,
     Expanded, Spacer, Text, Button, Input, TextInput, TextArea, MoneyInput,
-    Switch, Divider, Link, Modal, Tag, biz_url, dates, navigate, route,
+    Switch, Divider, Link, Modal, Tag, Icon, SizedBox, biz_url, dates, navigate, route,
     set_title, store, toast, workpeg,
 )
 
@@ -24,7 +31,12 @@ class BookingPage(App):
     paid = State(False)
     refund_due = State(False)
     was_paid = State(False)    # what the server holds, for the cancel note
-    notes = State("")
+    notes = State("")          # the editable part of Notes
+    web_head = State("")       # "web:..." origin, kept as it is on save
+    web_ref = State("")        # the reference the tourist was given
+    web_email = State("")
+    web_phone = State("")
+    web_whatsapp = State("")   # https://wa.me/<digits>, or ""
     saving = State(False)
     cancelling = State(False)
     confirming = State(False)
@@ -54,9 +66,70 @@ class BookingPage(App):
         self.paid = row["data"].get("paid", False)
         self.refund_due = row["data"].get("refund_due", False)
         self.was_paid = row["data"].get("paid", False)
-        self.notes = row["data"].get("notes", "")
+        self.split_notes(row["data"].get("notes", "") or "")
         set_title(row["data"]["tourist_name"] + " - " +
                   row["data"]["experience"])
+
+    def split_notes(self, notes):
+        """Part a public-site head from the rest of Notes. Written without
+        .split() or .find(), which the compiler does not offer."""
+        self.web_head = ""
+        self.web_ref = ""
+        self.web_email = ""
+        self.web_phone = ""
+        self.web_whatsapp = ""
+        self.notes = notes
+        if notes[:4] != "web:":
+            return
+        start = -1
+        for i in range(4, len(notes) - 12):
+            if start < 0 and notes[i:i + 13] == " public site.":
+                start = i + 13
+        if start < 0:
+            return
+        rest = notes[start:].strip()
+        cut = -1
+        for i in range(len(rest) - 1):
+            if cut < 0 and rest[i:i + 2] == ". ":
+                cut = i
+        contact = rest
+        extra = ""
+        if cut >= 0:
+            contact = rest[:cut].strip()
+            extra = rest[cut + 2:].strip()
+        elif rest[-1:] == ".":
+            contact = rest[:-1].strip()
+        self.web_head = notes[:start] + (f" {contact}" if contact != ""
+                                         else "")
+        self.web_ref = notes[4:12].upper()
+        self.notes = extra
+        space = -1
+        for i in range(len(contact)):
+            if space < 0 and contact[i] == " ":
+                space = i
+        first = contact if space < 0 else contact[:space]
+        second = "" if space < 0 else contact[space + 1:].strip()
+        if "@" in first:
+            self.web_email = first
+            self.web_phone = second
+        else:
+            self.web_phone = contact
+        digits = ""
+        for i in range(len(self.web_phone)):
+            if self.web_phone[i] in "0123456789":
+                digits = digits + self.web_phone[i]
+        if len(digits) >= 9:
+            self.web_whatsapp = f"https://wa.me/{digits}"
+
+    def joined_notes(self):
+        """Notes as stored: the public-site head, then the host's text."""
+        extra = self.notes.strip()
+        if self.web_head == "":
+            return self.notes
+        elif extra == "":
+            return self.web_head
+        else:
+            return f"{self.web_head}. {extra}"
 
     def set_guests(self, value):
         self.guests = value
@@ -99,7 +172,7 @@ class BookingPage(App):
         amount = float(self.amount) if self.amount != "" else 0
         await self.write({
             "guests": guests, "amount": amount, "status": self.status,
-            "paid": self.paid, "notes": self.notes,
+            "paid": self.paid, "notes": self.joined_notes(),
         }, "Saved")
 
     async def mark_visited(self):
@@ -206,6 +279,7 @@ class BookingPage(App):
                                    visible=self.refund_due),
                             spacing=8,
                         ),
+                        self.origin_card(),
                         Container(
                             Column(
                                 Text("Details", weight="semibold"),
@@ -279,6 +353,48 @@ class BookingPage(App):
                     max_width=720,
                 ),
                 all=24,
+            )
+
+    def origin_card(self):
+        if self.web_head == "":
+            return SizedBox(height=0)
+        else:
+            return Container(
+                Column(
+                    Row(
+                        Icon("world", size=16),
+                        Expanded(Text("From the public site",
+                                      weight="semibold")),
+                        Tag(self.web_ref, tone="neutral"),
+                        gap=8, align="center",
+                    ),
+                    Divider(),
+                    Text("The tourist gave this reference when booking; "
+                         "check-in and receipts use it.", variant="caption"),
+                    Row(
+                        Icon("mail", size=16),
+                        Expanded(Text(self.web_email)),
+                        Link("Email", href=f"mailto:{self.web_email}",
+                             icon="send"),
+                        gap=8, align="center",
+                        visible=self.web_email != "",
+                    ),
+                    Row(
+                        Icon("phone", size=16),
+                        Expanded(Text(self.web_phone)),
+                        Link("WhatsApp", href=self.web_whatsapp,
+                             target="_blank", icon="brand-whatsapp",
+                             visible=self.web_whatsapp != ""),
+                        gap=8, align="center",
+                        visible=self.web_phone != "",
+                    ),
+                    Text("No email or phone was left with this booking.",
+                         variant="muted",
+                         visible=self.web_email == "" and
+                         self.web_phone == ""),
+                    gap=16,
+                ),
+                variant="card", padding=24,
             )
 
     def save_button(self):
