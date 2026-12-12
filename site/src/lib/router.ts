@@ -64,3 +64,34 @@ export function linkHandler(to: string) {
 export function explorePath(placeId?: string) {
   return placeId ? `/explore?place=${encodeURIComponent(placeId)}` : '/explore'
 }
+
+const OPEN_SAVED_EVENT = 'vibekgl:open-saved'
+
+/** Saved visits is a sheet over the current page, not a page: ask App to raise it. */
+export function openSavedVisits() {
+  window.dispatchEvent(new Event(OPEN_SAVED_EVENT))
+}
+
+export function onOpenSavedVisits(callback: () => void) {
+  window.addEventListener(OPEN_SAVED_EVENT, callback)
+  return () => window.removeEventListener(OPEN_SAVED_EVENT, callback)
+}
+
+/** A link to /saved that opens the sheet in place; new-tab clicks still load /saved. */
+export function savedLinkHandler(before?: () => void) {
+  return (event: MouseEvent<HTMLAnchorElement>) => {
+    if (
+      event.defaultPrevented ||
+      event.button !== 0 ||
+      event.metaKey ||
+      event.ctrlKey ||
+      event.shiftKey ||
+      event.altKey
+    ) {
+      return
+    }
+    event.preventDefault()
+    before?.()
+    openSavedVisits()
+  }
+}

@@ -15,6 +15,7 @@ import { ExperienceDetailSheet } from '@/components/experience-detail-sheet'
 import { ExploreDrawer, useIsDesktop, type SheetSnap } from '@/components/explore-drawer'
 import { MapsCompare } from '@/components/maps-compare'
 import { RoutePanel } from '@/components/route-panel'
+import { SavedVisitsSheet } from '@/components/saved-visits-sheet'
 import { apiCategories, categoryIcons } from '@/lib/category-icons'
 import {
   distanceMeters,
@@ -31,7 +32,7 @@ import { LandingPage } from '@/components/landing-page'
 import { SiteHeader } from '@/components/site-header'
 import { ApiError, fetchPlaces } from '@/lib/api'
 import { CategoryTile } from '@/components/category-tile'
-import { linkHandler, navigate, useLocation } from '@/lib/router'
+import { navigate, onOpenSavedVisits, useLocation } from '@/lib/router'
 import { readSavedVisits, writeSavedVisits } from '@/lib/saved-visits'
 import type { BookingRecord, Place } from '@/types/place'
 import './App.css'
@@ -151,15 +152,6 @@ function PlacePhoto({ place, className }: { place: Place; className?: string }) 
   )
 }
 
-function formatVisitDate(visitDate: string) {
-  const [year, month, day] = visitDate.split('-').map(Number)
-  if (!year || !month || !day) return visitDate
-  return new Intl.DateTimeFormat('en', {
-    dateStyle: 'medium',
-    timeZone: 'UTC',
-  }).format(new Date(Date.UTC(year, month - 1, day)))
-}
-
 function App() {
   const [category, setCategory] = useState<CategoryFilter>('All')
   const [sortMode, setSortMode] = useState<SortMode>('top-rated')
@@ -179,6 +171,23 @@ function App() {
   const [detailOpen, setDetailOpen] = useState(false)
   const [bookingOpen, setBookingOpen] = useState(false)
   const [savedVisitState, setSavedVisitState] = useState(readSavedVisits)
+  const [savedOpen, setSavedOpen] = useState(false)
+  const closeSaved = useCallback(() => setSavedOpen(false), [])
+
+  // Saved visits rises over the current page; any "Saved visits" link asks for it.
+  useEffect(
+    () =>
+      onOpenSavedVisits(() => {
+        setDetailOpen(false)
+        setSavedOpen(true)
+      }),
+    [],
+  )
+  // An old /saved link or bookmark: show Explore with the sheet already up.
+  if (route === 'saved' && !savedOpen) setSavedOpen(true)
+  useEffect(() => {
+    if (route === 'saved') navigate('/explore', { replace: true })
+  }, [route])
   const [places, setPlaces] = useState<Place[]>([])
   const [loadState, setLoadState] = useState<LoadState>('loading')
   const [loadError, setLoadError] = useState('')
@@ -399,7 +408,7 @@ function App() {
       <SiteHeader
         route={route}
         savedCount={savedExperiences.length}
-        onOpenSaved={() => setDetailOpen(false)}
+        savedOpen={savedOpen}
       />
 
       {storageWarning && (
@@ -689,94 +698,27 @@ function App() {
             </div>
           </ExploreDrawer>
         </main>
-      ) : (
-        <main className="saved-page" aria-labelledby="saved-title">
-          <div className="saved-page-heading">
-            <h1 id="saved-title">Saved visits</h1>
-            <p>
-              Your saved places and booking references stay on this device. Saved
-              places show here while they are still published.
-            </p>
-          </div>
+      ) : null}
 
-          {savedExperiences.length === 0 ? (
-            <div className="saved-empty-state">
-              <Bookmark aria-hidden="true" size={23} />
-              <h2>Start a short list for your trip.</h2>
-              <p>Save a place or send a booking request to keep it here.</p>
-              <a href="/explore" className="saved-empty-link" onClick={linkHandler('/explore')}>
-                Explore experiences
-              </a>
-            </div>
-          ) : (
-            <div className="saved-visit-list">
-              {savedExperiences.map((experience) => {
-                const isSaved = savedVisitState.data.experienceIds.includes(experience.id)
-                const bookings = getBookingsForExperience(experience.id)
-                return (
-                  <article className="saved-visit-card" key={experience.id}>
-                    <div className="saved-visit-heading">
-                      <button
-                        type="button"
-                        className="saved-visit-main"
-                        onClick={() => handleSelectExperience(experience.id)}
-                      >
-                        <div className="saved-photo-wrap">
-                          <PlacePhoto place={experience} />
-                        </div>
-                        <div>
-                          <span className="saved-neighborhood">{experience.neighborhood}</span>
-                          <h2>{experience.title}</h2>
-                          <span className="saved-visit-price">{experience.category}</span>
-                        </div>
-                      </button>
-                      <button
-                        type="button"
-                        className="saved-toggle-button"
-                        aria-label={
-                          isSaved
-                            ? `Remove ${experience.title} from saved places`
-                            : `Save ${experience.title} as a place`
-                        }
-                        aria-pressed={isSaved}
-                        onClick={() => handleToggleSaved(experience.id)}
-                      >
-                        <Bookmark
-                          aria-hidden="true"
-                          size={16}
-                          fill={isSaved ? 'currentColor' : 'none'}
-                        />
-                        {isSaved ? 'Saved' : 'Save place'}
-                      </button>
-                    </div>
-
-                    {bookings.length > 0 && (
-                      <div className="saved-booking-list">
-                        {bookings.map((booking) => (
-                          <div className="saved-booking" key={booking.reference}>
-                            <div>
-                              <span className="saved-booking-label">
-                                Request sent · awaiting the host
-                              </span>
-                              <strong>{booking.reference}</strong>
-                            </div>
-                            <p>
-                              {formatVisitDate(booking.visitDate)} · {booking.guestCount}{' '}
-                              {booking.guestCount === 1 ? 'guest' : 'guests'}
-                              {booking.payWithMomo !== '' &&
-                                ` · Pay with MoMo: ${booking.payWithMomo}`}
-                            </p>
-                          </div>
-                        ))}
-                      </div>
-                    )}
-                  </article>
-                )
-              })}
-            </div>
-          )}
-        </main>
-      )}
+      <SavedVisitsSheet
+        open={savedOpen}
+        onClose={closeSaved}
+        places={places}
+        savedIds={savedExperienceIds}
+        bookmarkedIds={savedVisitState.data.experienceIds}
+        distances={distances}
+        getBookings={getBookingsForExperience}
+        onSelect={(id) => {
+          // The detail sheet is not in the top layer, so the saved sheet steps aside.
+          setSavedOpen(false)
+          handleSelectExperience(id)
+        }}
+        onToggleSaved={handleToggleSaved}
+        onExplore={() => {
+          setSavedOpen(false)
+          navigate('/explore')
+        }}
+      />
 
       <ExperienceDetailSheet
         experience={selectedExperience}

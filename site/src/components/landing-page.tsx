@@ -21,7 +21,7 @@ import { creditGroups } from '@/data/credits'
 import { categoryLabels } from '@/lib/api'
 import { apiCategories, categoryIcons } from '@/lib/category-icons'
 import { HOST_URL } from '@/lib/links'
-import { explorePath, linkHandler } from '@/lib/router'
+import { explorePath, linkHandler, savedLinkHandler } from '@/lib/router'
 import type { ApiCategory, Place } from '@/types/place'
 import '@/landing.css'
 
@@ -594,7 +594,7 @@ export function LandingPage({ places, loadState }: { places: Place[]; loadState:
                   </a>
                 </li>
                 <li>
-                  <a href="/saved" onClick={linkHandler('/saved')}>
+                  <a href="/saved" onClick={savedLinkHandler()}>
                     Saved visits
                   </a>
                 </li>

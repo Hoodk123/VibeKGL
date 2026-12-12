@@ -1,14 +1,13 @@
 import { useEffect, useId, useRef, useState, type MouseEvent } from 'react'
 import { ArrowUpRight, Menu, X } from 'lucide-react'
 import { HOST_URL } from '@/lib/links'
-import { linkHandler, navigate, type Route } from '@/lib/router'
+import { linkHandler, navigate, savedLinkHandler, type Route } from '@/lib/router'
 import '@/site-header.css'
 
 interface SiteHeaderProps {
   route: Route
   savedCount: number
-  /** Runs before leaving for Saved visits, so Explore can close its sheet. */
-  onOpenSaved?: () => void
+  savedOpen: boolean
 }
 
 /** Scrolls to a landing section, going to the landing page first when needed. */
@@ -38,7 +37,7 @@ function sectionHandler(id: string, route: Route, done: () => void) {
  * A floating, rounded bar: brand left, links in the middle, the host call to
  * action right. Under 920px the links fold into a menu button.
  */
-export function SiteHeader({ route, savedCount, onOpenSaved }: SiteHeaderProps) {
+export function SiteHeader({ route, savedCount, savedOpen }: SiteHeaderProps) {
   const [open, setOpen] = useState(false)
   const menuId = useId()
   const buttonRef = useRef<HTMLButtonElement>(null)
@@ -77,13 +76,10 @@ export function SiteHeader({ route, savedCount, onOpenSaved }: SiteHeaderProps) 
       </a>
       <a
         href="/saved"
-        className={`site-nav-link${route === 'saved' ? ' is-active' : ''}`}
-        aria-current={route === 'saved' ? 'page' : undefined}
-        onClick={(event) => {
-          close()
-          onOpenSaved?.()
-          linkHandler('/saved')(event)
-        }}
+        className={`site-nav-link${savedOpen ? ' is-active' : ''}`}
+        aria-haspopup="dialog"
+        aria-expanded={savedOpen}
+        onClick={savedLinkHandler(close)}
       >
         Saved visits
         {savedCount > 0 && (

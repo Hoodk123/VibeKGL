@@ -847,7 +847,8 @@
   font-size: 0.73rem;
 }
 
-.saved-visit-main h2 {
+.saved-visit-main h2,
+.saved-visit-main h3 {
   font-family: var(--font-serif);
   font-size: clamp(1.05rem, 2vw, 1.35rem);
   font-weight: 600;
@@ -933,7 +934,8 @@
   margin-bottom: 0.7rem;
 }
 
-.saved-empty-state h2 {
+.saved-empty-state h2,
+.saved-empty-state h3 {
   color: #1c1917;
   font-family: var(--font-serif);
   font-size: 1.3rem;
@@ -1483,7 +1485,8 @@ textarea {
     grid-template-columns: 4.75rem minmax(0, 1fr);
   }
 
-  .saved-visit-main h2 {
+  .saved-visit-main h2,
+  .saved-visit-main h3 {
     font-size: 0.98rem;
   }
 
@@ -2590,5 +2593,224 @@ textarea {
   .user-location-pulse,
   .route-live-dot {
     animation: none;
+  }
+}
+
+/* ==========================================================================
+   Saved visits: a sheet that rises from the bottom over any page, like a
+   phone's share sheet. Full width on phones, a centred card on wide screens.
+   ========================================================================== */
+
+.saved-sheet {
+  --ease-sheet: cubic-bezier(0.32, 0.72, 0, 1);
+  animation: saved-sheet-in 420ms var(--ease-sheet);
+  background: #faf9f6;
+  border: 0;
+  border-radius: 24px 24px 0 0;
+  bottom: 0;
+  box-shadow: 0 -1px 0 #e5e2dc, 0 -24px 60px -24px #1c191766;
+  color: #1c1917;
+  height: auto;
+  inset-inline: 0;
+  margin: 0 auto;
+  max-height: min(88dvh, 52rem);
+  max-width: 44rem;
+  overflow: hidden;
+  padding: 0;
+  position: fixed;
+  top: auto;
+  transition: translate 0ms;
+  width: 100%;
+}
+
+.saved-sheet:not([open]) {
+  display: none;
+}
+
+.saved-sheet.is-closing {
+  animation: saved-sheet-out 260ms cubic-bezier(0.4, 0, 1, 1) forwards;
+}
+
+.saved-sheet:not(.is-dragging) {
+  transition: translate 320ms var(--ease-sheet);
+}
+
+.saved-sheet::backdrop {
+  animation: saved-backdrop-in 320ms ease-out;
+  background: #1c191766;
+}
+
+.saved-sheet.is-closing::backdrop {
+  animation: saved-backdrop-out 260ms ease-in forwards;
+}
+
+@supports (backdrop-filter: blur(1px)) {
+  .saved-sheet::backdrop {
+    -webkit-backdrop-filter: blur(3px);
+    backdrop-filter: blur(3px);
+  }
+}
+
+@keyframes saved-sheet-in {
+  from {
+    transform: translateY(100%);
+  }
+}
+
+@keyframes saved-sheet-out {
+  to {
+    transform: translateY(100%);
+  }
+}
+
+@keyframes saved-backdrop-in {
+  from {
+    opacity: 0;
+  }
+}
+
+@keyframes saved-backdrop-out {
+  to {
+    opacity: 0;
+  }
+}
+
+.saved-sheet-inner {
+  display: flex;
+  flex-direction: column;
+  max-height: inherit;
+}
+
+.saved-sheet-header {
+  border-bottom: 1px solid #e5e2dc;
+  cursor: grab;
+  flex: none;
+  padding: 0 1.25rem 0.85rem;
+  touch-action: none;
+  user-select: none;
+}
+
+.saved-sheet.is-dragging .saved-sheet-header {
+  cursor: grabbing;
+}
+
+.saved-sheet-handle {
+  align-items: center;
+  background: transparent;
+  border: 0;
+  cursor: inherit;
+  display: flex;
+  height: 1.6rem;
+  justify-content: center;
+  padding: 0;
+  width: 100%;
+}
+
+.saved-sheet-handle span {
+  background: #c9c4bb;
+  border-radius: 999px;
+  height: 5px;
+  width: 2.75rem;
+}
+
+.saved-sheet-title-row {
+  align-items: flex-start;
+  display: flex;
+  gap: 1rem;
+  justify-content: space-between;
+}
+
+.saved-sheet-title-row h2 {
+  font-family: var(--font-serif);
+  font-size: 1.55rem;
+  font-weight: 500;
+  letter-spacing: -0.03em;
+  line-height: 1.15;
+  margin: 0;
+}
+
+.saved-sheet-title-row p {
+  color: #57534e;
+  font-size: 0.8rem;
+  margin: 0.25rem 0 0;
+}
+
+.saved-sheet-close {
+  align-items: center;
+  background: #f1eee8;
+  border: 0;
+  border-radius: 999px;
+  color: #57534e;
+  cursor: pointer;
+  display: flex;
+  flex: none;
+  height: 2.25rem;
+  justify-content: center;
+  width: 2.25rem;
+}
+
+.saved-sheet-close:hover {
+  background: #e9e5dd;
+  color: #1c1917;
+}
+
+.saved-sheet-handle:focus-visible,
+.saved-sheet-close:focus-visible {
+  outline: 3px solid #d97706;
+  outline-offset: 2px;
+}
+
+.saved-sheet-body {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding: 1rem 1.25rem calc(1.5rem + env(safe-area-inset-bottom));
+  scrollbar-color: #c9c4bb transparent;
+  scrollbar-width: thin;
+}
+
+.saved-sheet .saved-visit-list {
+  margin: 0;
+  max-width: none;
+}
+
+.saved-sheet .saved-empty-state {
+  border-top: 0;
+  margin: 0 0 0.5rem;
+  padding-top: 0.75rem;
+  max-width: none;
+}
+
+/* Wide screens: the sheet floats a little above the bottom edge. */
+@media (min-width: 761px) {
+  .saved-sheet {
+    border-radius: 24px;
+    bottom: 1rem;
+    max-height: min(84dvh, 50rem);
+    width: calc(100% - 2rem);
+  }
+}
+
+@media (max-width: 760px) {
+  .saved-sheet-header {
+    padding-inline: 1rem;
+  }
+
+  .saved-sheet-body {
+    padding-inline: 1rem;
+  }
+
+  .saved-sheet-title-row h2 {
+    font-size: 1.35rem;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .saved-sheet,
+  .saved-sheet.is-closing,
+  .saved-sheet::backdrop {
+    animation: none;
+    transition: none;
   }
 }
