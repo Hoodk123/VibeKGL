@@ -172,5 +172,6 @@ def test_workpeg_guest_refused(monkeypatch):
 
 
 def test_health_names_the_store():
-    body = c.get("/healthz").json()
-    assert body["ok"] is True and body["storage"] in ("sqlite", "postgres")
+    for path in ("/healthz", "/api/v1/health"):
+        body = c.get(path).json()
+        assert body["ok"] is True and body["storage"] in ("sqlite", "postgres")

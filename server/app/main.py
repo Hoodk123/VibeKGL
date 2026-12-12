@@ -266,6 +266,7 @@ def request_booking(body: BookingIn, request: Request,
 
 
 @app.get("/healthz")
+@app.get("/api/v1/health")   # the same, reachable through the Netlify /api proxy
 def health():
     # Which store answers ("postgres" in production, "sqlite" locally); never fails the check.
     try:
