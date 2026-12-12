@@ -11,6 +11,12 @@ services:
     envVars:
       - key: PYTHON_VERSION
         value: 3.12.7
+      # Places and waiting booking requests live in Render Postgres, so a
+      # restart or redeploy loses nothing. Without it the API uses SQLite.
+      - key: DATABASE_URL
+        fromDatabase:
+          name: vibekgl-db
+          property: connectionString
       - key: VIBEKGL_SECRET
         generateValue: true
       # Development only: a shared code the peg can sign in with. Empty it once
@@ -29,3 +35,13 @@ services:
         value: https://vibekgl.workpeg.com,https://vibekgl.dev.workpeg.com
       - key: VIBEKGL_SITE_ORIGINS
         sync: false
+
+# Created 2026-12-12 on the free plan, which Render deletes on 2027-01-11
+# unless it is upgraded in the dashboard first.
+databases:
+  - name: vibekgl-db
+    plan: free
+    region: oregon
+    postgresMajorVersion: "16"
+    databaseName: vibekgl_db
+    user: vibekgl_db_user
