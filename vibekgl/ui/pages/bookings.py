@@ -1,8 +1,14 @@
 """The bookings list: find this business's table, show a window of its rows,
 filter them by status and add one. Every state is drawn: loading, error,
-not set up, empty, nothing matching the filter, and the table itself."""
+not set up, empty, nothing matching the filter, and the table itself.
+
+Live bookings: once an owner or admin allows the "live_bookings" permission,
+the VibeKGL API adds each tourist's request to this table the moment it is
+sent. on_table_change redraws the list, and a new row from the public site
+is announced with a toast."""
 from workpeg.ui import (
-    App, State, Padding, Column, Row, Wrap, Spacer, Text, Button, Pill,
+    App, State, Padding, Column, Row, Wrap, Spacer, Expanded, Text, Button,
+    Pill, Tag, Container, Icon,
     Table, TableHeader, TableRow, TableCell, Modal, Form, Field, Input,
     TextInput, TextArea, MoneyInput, DateTimeInput, Switch, biz_url, dates,
     navigate, on_table_change, set_title, store, toast, workpeg, required,
@@ -16,6 +22,8 @@ from components import (
 
 TABLE_NAMESPACE = "bookings"
 PAGE = 100
+LIVE = "live_bookings"      # the inbound permission in workpeg.json
+WEB_MARK = "web:"           # notes of a booking that came from the public site
 
 
 class BookingsPage(App):
@@ -40,15 +48,46 @@ class BookingsPage(App):
     status = State("reserved")
     paid = State(False)
     notes = State("")
+    live = State("")           # allowed, denied, not_set, unavailable, or ""
+    asking = State(False)
+    seen = State([])           # row ids already on screen, to spot new ones
 
     async def on_mount(self):
         store.page_title = "Bookings"
         set_title("Bookings")
         on_table_change(self.changed)      # register BEFORE the first await
         await self.load()
+        self.live = await workpeg.permission_status(LIVE)
 
     async def changed(self, event):
         await self.load()
+
+    def announce(self, rows):
+        """A toast for each row from the public site that was not on screen."""
+        if len(self.seen) > 0:
+            fresh = [r for r in rows if r["id"] not in self.seen
+                     and WEB_MARK in (r["data"].get("notes", "") or "")]
+            for r in fresh:
+                toast(f"New booking: {r['data']['tourist_name']}, "
+                      f"{r['data']['experience']}", kind="success")
+        self.seen = [r["id"] for r in rows]
+
+    async def turn_on_live(self):
+        if self.asking:
+            return
+        self.asking = True
+        word = await workpeg.request_permission(LIVE)
+        if word == "allowed":
+            self.live = "allowed"
+            toast("Live bookings are on", kind="success")
+        elif word == "needs_admin":
+            toast("Ask an owner or admin to turn on live bookings.",
+                  kind="warning")
+        elif word == "denied":
+            self.live = "denied"
+        elif word == "unavailable":
+            self.live = "unavailable"
+        self.asking = False
 
     async def find_table(self):
         tables = await workpeg.get_tables(TABLE_NAMESPACE)
@@ -65,6 +104,7 @@ class BookingsPage(App):
                 await self.find_table()
             if self.table != "":
                 rows = await workpeg.get_rows(self.table, limit=self.limit)
+                self.announce(rows)
                 self.rows = rows
                 self.more = len(rows) == self.limit
                 self.apply_filter()
@@ -124,6 +164,7 @@ class BookingsPage(App):
             made = await workpeg.create_table({
                 "name": "Bookings",
                 "namespace": TABLE_NAMESPACE,
+                "alias": TABLE_NAMESPACE,
                 "permission": "760",
                 "columns": [
                     {"id": "tourist_name", "name": "Tourist",
@@ -244,6 +285,7 @@ class BookingsPage(App):
                     Button("New booking", icon="plus", on_click=self.open_add,
                            visible=self.ready and len(self.rows) > 0),
                 ),
+                self.live_card(),
                 self.body(),
                 Modal(self.add_form(), open=self.adding,
                       on_close=self.close_add, title="New booking"),
@@ -298,6 +340,51 @@ class BookingsPage(App):
                 gap=16,
             )
 
+    def live_card(self):
+        if not self.ready or self.live == "":
+            return Text("", visible=False)
+        elif self.live == "allowed":
+            return Row(
+                Icon("broadcast", size=16),
+                Text("Live: bookings from the public site appear here the "
+                     "moment tourists send them.", variant="muted"),
+                gap=8, align="center",
+            )
+        elif self.live == "denied":
+            return Text("Live bookings are off. An owner or admin can turn "
+                        "them on in Settings, Permissions. Until then, use "
+                        "Collect bookings on the Public site page.",
+                        variant="muted")
+        elif self.live == "unavailable":
+            return Text("Live bookings are not available here yet. Use "
+                        "Collect bookings on the Public site page.",
+                        variant="muted")
+        else:
+            return Container(
+                Row(
+                    Icon("broadcast", size=20),
+                    Expanded(
+                        Column(
+                            Text("Get bookings live", weight="semibold"),
+                            Text("Let the public site add each tourist's "
+                                 "booking here as soon as it is sent. No "
+                                 "more collecting by hand.", variant="muted"),
+                            gap=4,
+                        ),
+                    ),
+                    self.live_button(),
+                    gap=16, align="center",
+                ),
+                variant="card", padding=16,
+            )
+
+    def live_button(self):
+        if self.asking:
+            return Button("Asking...", variant="outline-gray", disabled=True)
+        else:
+            return Button("Turn on live bookings", variant="outline-gray",
+                          icon="broadcast", on_click=self.turn_on_live)
+
     def list_or_none(self):
         if len(self.shown) == 0:
             return EmptyState(
@@ -315,6 +402,7 @@ class BookingsPage(App):
                     TableCell(title="Guests"),
                     TableCell(title="Amount (RWF)"),
                     TableCell(title="Status"),
+                    TableCell(title="Source"),
                     TableCell(title=""),
                 ),
                 *[TableRow(
@@ -329,6 +417,9 @@ class BookingsPage(App):
                     TableCell(Text(f"{r['data'].get('amount', 0):,.0f}")),
                     TableCell(StatusTag(r["data"].get("status",
                                                       "reserved"))),
+                    TableCell(Tag("Public site", tone="info",
+                                  visible=WEB_MARK in (r["data"].get(
+                                      "notes", "") or ""))),
                     TableCell(
                         Button("", icon="chevron-right", variant="ghost-gray",
                                aria_label="Open booking",

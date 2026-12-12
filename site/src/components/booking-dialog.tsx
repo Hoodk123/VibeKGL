@@ -41,6 +41,7 @@ export function BookingDialog({
   const [website, setWebsite] = useState('') // honeypot: people never see or fill it
   const [booking, setBooking] = useState<BookingRecord | null>(null)
   const [wasSaved, setWasSaved] = useState(false)
+  const [deliveredLive, setDeliveredLive] = useState(false)
   const [formError, setFormError] = useState<string | null>(null)
   const [sending, setSending] = useState(false)
   // One key per attempt: a retry of the same request reuses it, so the API
@@ -60,6 +61,7 @@ export function BookingDialog({
       attemptKey.current = null
       setBooking(null)
       setWasSaved(false)
+      setDeliveredLive(false)
       setFormError(null)
       setVisitDate(getLocalDateInputValue())
       setGuestCountInput('1')
@@ -120,6 +122,7 @@ export function BookingDialog({
         status: 'requested',
       }
       attemptKey.current = null
+      setDeliveredLive(result.delivered === true)
       setWasSaved(nextBooking.reference !== '' && onBookingCreated(nextBooking))
       setBooking(nextBooking)
     } catch (error) {
@@ -141,8 +144,9 @@ export function BookingDialog({
             <DialogHeader className="sandbox-dialog-header">
               <DialogTitle>Request sent</DialogTitle>
               <DialogDescription>
-                The host has your request and will contact you to confirm. It is not
-                confirmed until they do.
+                {deliveredLive
+                  ? 'Your request is already in the host’s booking list. They will contact you to confirm; it is not confirmed until they do.'
+                  : 'Your request is saved and the host will see it soon. They will contact you to confirm; it is not confirmed until they do.'}
               </DialogDescription>
             </DialogHeader>
             {booking.reference !== '' && (
@@ -153,6 +157,7 @@ export function BookingDialog({
                 <div>
                   <span>Reference</span>
                   <strong>{booking.reference}</strong>
+                  {deliveredLive && <span>Delivered to the host live</span>}
                 </div>
               </div>
             )}

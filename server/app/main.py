@@ -2,20 +2,24 @@
 
 Private routes  /api/v1/auth/*, /api/v1/peg/*   - called by the peg, Bearer token, peg origins only.
 Public routes   /api/v1/public/*                - called by the tourist site, site origins only.
+Workpeg route   /api/v1/workpeg/permissions     - Workpeg's signed, server-to-server callback.
 
-The server never reads Workpeg tables. The peg PUSHES a public copy of places
-and PULLS booking requests, then acknowledges them once written to Workpeg.
+The server never reads Workpeg tables. The peg PUSHES a public copy of places.
+Bookings go LIVE into the host's Workpeg Bookings table with the inbound key
+the host allowed (see inbound.py); when no key works, they wait here and the
+peg PULLS them with "Collect bookings", then acknowledges them.
 """
+import json
 import os
 import re
 from typing import Optional
 from urllib.parse import urlparse
 
-from fastapi import FastAPI, Header, Request
+from fastapi import BackgroundTasks, FastAPI, Header, Request
 from fastapi.responses import HTMLResponse, JSONResponse, Response
 from pydantic import BaseModel, Field
 
-from . import security, store
+from . import inbound, security, store
 
 app = FastAPI(title="VibeKGL API", docs_url=None, redoc_url=None)
 
@@ -220,6 +224,36 @@ def ack_bookings(body: AckBody, authorization: Optional[str] = Header(None)):
     return {"acknowledged": store.ack_bookings(who[0], body.ids)}
 
 
+@app.get("/api/v1/peg/live")
+def live_status(authorization: Optional[str] = Header(None)):
+    """Whether this business's bookings arrive live, and how many still wait."""
+    who = _peg(authorization)
+    if not who:
+        return problem(401, "token-invalid", "Sign in again.")
+    return {"live": store.live_for(who[0]), "waiting": len(store.undelivered_for(who[0]))}
+
+
+# ========================================================= workpeg callback
+@app.post("/api/v1/workpeg/permissions")
+async def workpeg_permissions(request: Request, background: BackgroundTasks):
+    """Workpeg sends the inbound key here when a host presses Allow."""
+    raw = await request.body()
+    try:
+        out = inbound.handle(request.headers, raw)
+    except inbound.Refused as r:
+        return problem(r.status, r.code, "Not accepted.")
+    except Exception:
+        return problem(500, "callback-failed", "Not accepted.")
+    try:
+        body = json.loads(raw)
+        if body.get("event") == "permission.granted":
+            # Anything that waited for a key goes in now, after we answered.
+            background.add_task(inbound.retry_pending, str(body.get("business") or ""))
+    except Exception:
+        pass
+    return out
+
+
 # ========================================================= public routes
 @app.get("/api/v1/public/places")
 def public_places():
@@ -260,9 +294,40 @@ def request_booking(body: BookingIn, request: Request,
         return problem(404, "no-such-place", "That place is not available.")
     data = body.model_dump(exclude={"website"})
     data["experience"] = place["name"]
-    bid, _ = store.add_booking(place["business"], body.place_id, data, idempotency_key)
+    bid, created = store.add_booking(place["business"], body.place_id, data, idempotency_key)
+    live = False
+    if created:
+        try:
+            live = inbound.deliver(place["business"], bid, data)
+        except Exception:
+            live = False          # it waits here; "Collect bookings" still gets it
+    else:
+        found = store.booking_by_reference(bid[:8])
+        live = bool(found and found["delivered_at"])
     return {"status": "received", "reference": bid[:8].upper(),
+            "delivered": live,
             "pay_with_momo": place.get("momo_pay_code", "")}
+
+
+REFERENCE = re.compile(r"^[A-Fa-f0-9]{8}$")
+
+
+@app.get("/api/v1/public/bookings/{reference}")
+def booking_status(reference: str, request: Request):
+    """What a tourist may know about their own request: has the host got it?"""
+    if not security.allow(f"status:{_client_ip(request)}", 30):
+        return problem(429, "slow-down", "Too many requests. Try again in a minute.")
+    if not REFERENCE.match(reference):
+        return problem(404, "no-such-booking", "No booking has that reference.")
+    b = store.booking_by_reference(reference)
+    if not b:
+        return problem(404, "no-such-booking", "No booking has that reference.")
+    return {"reference": reference.upper(),
+            "experience": b["data"].get("experience", ""),
+            "visit_date": b["data"].get("visit_date", ""),
+            "guests": b["data"].get("guests", 1),
+            "with_host": b["delivered_at"] is not None,
+            "delivered_via": b["delivered_via"] or None}
 
 
 @app.get("/healthz")
@@ -274,4 +339,4 @@ def health():
         storage = store.kind()
     except Exception:
         storage = "unavailable"
-    return {"ok": True, "storage": storage}
+    return {"ok": True, "storage": storage, "live_bookings": inbound.configured()}

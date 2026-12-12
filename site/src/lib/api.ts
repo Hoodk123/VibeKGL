@@ -93,7 +93,30 @@ export interface BookingRequest {
 export interface BookingResponse {
   status: string
   reference?: string
+  /** True when the request went straight into the host's Workpeg bookings. */
+  delivered?: boolean
   pay_with_momo?: string
+}
+
+export interface BookingStatus {
+  reference: string
+  /** The host has it in their bookings (live, or collected by the host). */
+  with_host: boolean
+  delivered_via: 'live' | 'collect' | null
+}
+
+/** Whether the host has a request yet. A 404 means the request expired. */
+export async function fetchBookingStatus(
+  reference: string,
+  signal?: AbortSignal,
+): Promise<BookingStatus | null> {
+  requireApi()
+  const response = await fetch(`${API_URL}/public/bookings/${encodeURIComponent(reference)}`, {
+    signal,
+  })
+  if (response.status === 404) return null
+  if (!response.ok) throw new ApiError(response.status, await problemTitle(response))
+  return (await response.json()) as BookingStatus
 }
 
 export async function postBooking(

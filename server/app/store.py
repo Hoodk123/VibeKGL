@@ -37,7 +37,10 @@ CREATE TABLE IF NOT EXISTS bookings (
     data TEXT NOT NULL,
     idempotency_key TEXT UNIQUE,
     created_at {float} NOT NULL,
-    leased_until {float} NOT NULL DEFAULT 0
+    leased_until {float} NOT NULL DEFAULT 0,
+    delivered_at {float},
+    delivered_via TEXT NOT NULL DEFAULT '',
+    workpeg_row INTEGER NOT NULL DEFAULT 0
 );
 CREATE TABLE IF NOT EXISTS signins (
     binding_digest TEXT PRIMARY KEY,
@@ -55,8 +58,26 @@ CREATE TABLE IF NOT EXISTS members (
     created_at {float} NOT NULL,
     PRIMARY KEY (business, subject)
 );
+CREATE TABLE IF NOT EXISTS inbound_keys (
+    grant_id TEXT PRIMARY KEY,
+    business TEXT NOT NULL,
+    key_sealed TEXT NOT NULL,
+    key_id TEXT NOT NULL DEFAULT '',
+    table_id TEXT NOT NULL DEFAULT '',
+    sequence INTEGER NOT NULL,
+    updated_at {float} NOT NULL
+);
+CREATE TABLE IF NOT EXISTS deliveries (
+    delivery TEXT PRIMARY KEY,
+    expires_at {float} NOT NULL
+);
 """
-TABLES = ("places", "bookings", "signins", "members")
+TABLES = ("places", "bookings", "signins", "members", "inbound_keys", "deliveries")
+# Columns added after a database was first made: (table, column, sql type).
+ADDED = (("signins", "business", "TEXT NOT NULL DEFAULT ''"),
+         ("bookings", "delivered_at", "{float}"),
+         ("bookings", "delivered_via", "TEXT NOT NULL DEFAULT ''"),
+         ("bookings", "workpeg_row", "INTEGER NOT NULL DEFAULT 0"))
 
 
 def _database_url() -> str:
@@ -76,17 +97,20 @@ def _connect():
         for statement in SCHEMA.format(float="DOUBLE PRECISION").split(";"):
             if statement.strip():
                 conn.execute(statement)
-        conn.execute("ALTER TABLE signins ADD COLUMN IF NOT EXISTS business TEXT NOT NULL DEFAULT ''")
+        for table, col, typ in ADDED:
+            conn.execute(f"ALTER TABLE {table} ADD COLUMN IF NOT EXISTS {col} "
+                         + typ.format(float="DOUBLE PRECISION"))
         return conn
     conn = sqlite3.connect(os.environ.get("VIBEKGL_DB", "vibekgl.sqlite3"),
                            check_same_thread=False, isolation_level=None)
     conn.row_factory = sqlite3.Row
     _kind = "sqlite"
     conn.executescript(SCHEMA.format(float="REAL"))
-    # Databases made before sign-ins were bound to a business.
-    cols = {r["name"] for r in conn.execute("PRAGMA table_info(signins)")}
-    if "business" not in cols:
-        conn.execute("ALTER TABLE signins ADD COLUMN business TEXT NOT NULL DEFAULT ''")
+    # Databases made before these columns existed.
+    for table, col, typ in ADDED:
+        cols = {r["name"] for r in conn.execute(f"PRAGMA table_info({table})")}
+        if col not in cols:
+            conn.execute(f"ALTER TABLE {table} ADD COLUMN {col} " + typ.format(float="REAL"))
     return conn
 
 
@@ -214,7 +238,8 @@ def lease_bookings(business: str, seconds: int = 120, limit: int = 50) -> list[d
     now = time.time()
     with _tx():
         rows = _run("SELECT id, place_id, data, created_at FROM bookings"
-                    " WHERE business = ? AND leased_until < ? ORDER BY created_at LIMIT ?",
+                    " WHERE business = ? AND leased_until < ? AND delivered_at IS NULL"
+                    " ORDER BY created_at LIMIT ?",
                     (business, now, limit)).fetchall()
         for r in rows:
             _run("UPDATE bookings SET leased_until = ? WHERE id = ?", (now + seconds, r["id"]))
@@ -223,13 +248,89 @@ def lease_bookings(business: str, seconds: int = 120, limit: int = 50) -> list[d
 
 
 def ack_bookings(business: str, ids: list[str]) -> int:
-    """The peg wrote these to its Bookings table; forget them here."""
-    removed = 0
+    """The peg wrote these to its Bookings table. Kept (until purge_old) only
+    so the tourist can still look up that the host has it."""
+    done = 0
+    now = time.time()
     with _tx():
         for i in ids:
-            removed += _run("DELETE FROM bookings WHERE business = ? AND id = ?",
-                            (business, i)).rowcount
-    return removed
+            done += _run("UPDATE bookings SET delivered_at = ?, delivered_via = 'collect'"
+                         " WHERE business = ? AND id = ? AND delivered_at IS NULL",
+                         (now, business, i)).rowcount
+    return done
+
+
+def mark_delivered(bid: str, workpeg_row: int) -> None:
+    _run("UPDATE bookings SET delivered_at = ?, delivered_via = 'live', workpeg_row = ?"
+         " WHERE id = ? AND delivered_at IS NULL", (time.time(), workpeg_row, bid))
+
+
+def undelivered_for(business: str, limit: int = 50) -> list[dict]:
+    rows = _run("SELECT id, data FROM bookings WHERE business = ? AND delivered_at IS NULL"
+                " AND leased_until < ? ORDER BY created_at LIMIT ?",
+                (business, time.time(), limit)).fetchall()
+    return [{"id": r["id"], "data": json.loads(r["data"])} for r in rows]
+
+
+def booking_by_reference(reference: str):
+    """A tourist's own booking, by the 8-character reference they were given."""
+    ref = reference.lower()
+    rows = _run("SELECT id, place_id, data, created_at, delivered_at, delivered_via"
+                " FROM bookings WHERE id LIKE ?", (ref + "%",)).fetchall()
+    if len(rows) != 1:
+        return None
+    r = rows[0]
+    return {"id": r["id"], "place_id": r["place_id"], "data": json.loads(r["data"]),
+            "created_at": r["created_at"], "delivered_at": r["delivered_at"],
+            "delivered_via": r["delivered_via"]}
+
+
+# ---------------------------------------------------------- inbound keys
+def remember_delivery(delivery: str, ttl: int = 600) -> bool:
+    """False when this Workpeg delivery id was seen in the last ttl seconds."""
+    now = time.time()
+    with _lock:
+        _run("DELETE FROM deliveries WHERE expires_at < ?", (now,))
+        if _run("SELECT 1 FROM deliveries WHERE delivery = ?", (delivery,)).fetchone():
+            return False
+        _run("INSERT INTO deliveries (delivery, expires_at) VALUES (?,?)", (delivery, now + ttl))
+        return True
+
+
+def inbound_key(grant: str):
+    return _run("SELECT * FROM inbound_keys WHERE grant_id = ?", (grant,)).fetchone()
+
+
+def inbound_keys_for(business: str) -> list:
+    return _run("SELECT * FROM inbound_keys WHERE business = ? ORDER BY updated_at DESC",
+                (business,)).fetchall()
+
+
+def save_inbound_key(grant: str, business: str, sealed: str, key_id: str, table_id: str,
+                     sequence: int) -> None:
+    _run("INSERT INTO inbound_keys (grant_id, business, key_sealed, key_id, table_id, sequence,"
+         " updated_at) VALUES (?,?,?,?,?,?,?) ON CONFLICT (grant_id) DO UPDATE SET"
+         " business = excluded.business, key_sealed = excluded.key_sealed,"
+         " key_id = excluded.key_id, table_id = excluded.table_id,"
+         " sequence = excluded.sequence, updated_at = excluded.updated_at",
+         (grant, business, sealed, key_id, table_id, sequence, time.time()))
+
+
+def set_inbound_table(grant: str, table_id: str) -> None:
+    _run("UPDATE inbound_keys SET table_id = ? WHERE grant_id = ?", (table_id, grant))
+
+
+def drop_inbound_key(grant: str, key_id: str) -> None:
+    """Drop the key for this grant (only the named key, when one is named)."""
+    if key_id:
+        _run("DELETE FROM inbound_keys WHERE grant_id = ? AND key_id = ?", (grant, key_id))
+    else:
+        _run("DELETE FROM inbound_keys WHERE grant_id = ?", (grant,))
+
+
+def live_for(business: str) -> bool:
+    return _run("SELECT 1 FROM inbound_keys WHERE business = ? AND table_id <> ''",
+                (business,)).fetchone() is not None
 
 
 def purge_old(days: int = 14) -> None:

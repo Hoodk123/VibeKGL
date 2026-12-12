@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState, type PointerEvent as ReactPointerEvent } from 'react'
 import { Bookmark, X } from 'lucide-react'
 import { CategoryTile } from '@/components/category-tile'
+import { fetchBookingStatus } from '@/lib/api'
 import { formatDistance } from '@/lib/geo'
 import type { BookingRecord, Place } from '@/types/place'
 
@@ -28,6 +29,29 @@ function formatVisitDate(visitDate: string) {
   if (!year || !month || !day) return visitDate
   return new Intl.DateTimeFormat('en', { dateStyle: 'medium', timeZone: 'UTC' }).format(
     new Date(Date.UTC(year, month - 1, day)),
+  )
+}
+
+/** Asks the API, each time the sheet opens, whether the host has the request. */
+function BookingStatusLabel({ reference }: { reference: string }) {
+  const [label, setLabel] = useState('Request sent · checking…')
+  useEffect(() => {
+    const controller = new AbortController()
+    fetchBookingStatus(reference, controller.signal)
+      .then((status) => {
+        if (status === null) setLabel('Request sent')
+        else if (status.with_host) setLabel('With the host · awaiting their confirmation')
+        else setLabel('Request sent · the host has not picked it up yet')
+      })
+      .catch(() => {
+        if (!controller.signal.aborted) setLabel('Request sent · awaiting the host')
+      })
+    return () => controller.abort()
+  }, [reference])
+  return (
+    <span className="saved-booking-label" role="status">
+      {label}
+    </span>
   )
 }
 
@@ -260,7 +284,7 @@ export function SavedVisitsSheet({
                         {bookings.map((booking) => (
                           <div className="saved-booking" key={booking.reference}>
                             <div>
-                              <span className="saved-booking-label">Request sent · awaiting the host</span>
+                              <BookingStatusLabel reference={booking.reference} />
                               <strong>{booking.reference}</strong>
                             </div>
                             <p>
