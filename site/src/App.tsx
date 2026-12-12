@@ -1,7 +1,32 @@
-import { lazy, Suspense, useCallback, useEffect, useMemo, useState } from 'react'
-import { Bookmark, MapPin, SlidersHorizontal, Star } from 'lucide-react'
+import { lazy, Suspense, useCallback, useEffect, useMemo, useState, type CSSProperties } from 'react'
+import {
+  Bookmark,
+  Loader2,
+  Locate,
+  LocateFixed,
+  MapPin,
+  Navigation,
+  SlidersHorizontal,
+  Star,
+} from 'lucide-react'
 import { BookingDialog } from '@/components/booking-dialog'
+import type { MapPadding } from '@/components/discovery-map'
 import { ExperienceDetailSheet } from '@/components/experience-detail-sheet'
+import { ExploreDrawer, useIsDesktop, type SheetSnap } from '@/components/explore-drawer'
+import { MapsCompare } from '@/components/maps-compare'
+import { RoutePanel } from '@/components/route-panel'
+import { apiCategories, categoryIcons } from '@/lib/category-icons'
+import {
+  distanceMeters,
+  estimateWalkSeconds,
+  formatDistance,
+  formatDuration,
+  KIGALI_CENTRE,
+  useLiveRoute,
+  useUserLocation,
+  type TravelMode,
+  type UserLocation,
+} from '@/lib/geo'
 import { LandingPage } from '@/components/landing-page'
 import { SiteHeader } from '@/components/site-header'
 import { ApiError, fetchPlaces } from '@/lib/api'
@@ -28,46 +53,87 @@ const categories = [
 ] as const
 
 type CategoryFilter = (typeof categories)[number]
-type SortMode = 'top-rated' | 'name'
+type SortMode = 'nearest' | 'top-rated' | 'name'
 type LoadState = 'loading' | 'ready' | 'error'
-type MobileView = 'list' | 'map'
+/** Beyond this, a visitor is not in Kigali, so we offer the city-centre start point. */
+const FAR_FROM_KIGALI_METERS = 60_000
 
 interface NeighborhoodGroup {
   neighborhood: string
   experiences: Place[]
 }
 
-function MobileViewToggle({
-  activeView,
-  onChange,
-  className = '',
+/** Where distances are measured from, and the one button to change that. */
+function LocationBar({
+  location,
+  farFromKigaliMeters,
 }: {
-  activeView: MobileView
-  onChange: (view: MobileView) => void
-  className?: string
+  location: UserLocation
+  farFromKigaliMeters: number | null
 }) {
+  const { status, source, position } = location
+  let message: string
+  let actions: Array<{ label: string; onClick: () => void; primary?: boolean }> = []
+
+  if (status === 'unsupported') {
+    message = 'This browser cannot share a location.'
+    actions = [{ label: 'Start from Kigali centre', onClick: location.useSample, primary: true }]
+  } else if (status === 'idle') {
+    message = 'See how far every place is from you, live.'
+    actions = [{ label: 'Use my location', onClick: location.start, primary: true }]
+  } else if (status === 'locating') {
+    message = 'Finding where you are…'
+  } else if (status === 'denied') {
+    message = 'Location is blocked for this site in your browser settings.'
+    actions = [{ label: 'Start from Kigali centre', onClick: location.useSample, primary: true }]
+  } else if (status === 'unavailable' && !position) {
+    message = 'No GPS fix yet. Step outside or try again.'
+    actions = [
+      { label: 'Try again', onClick: location.start, primary: true },
+      { label: 'Use Kigali centre', onClick: location.useSample },
+    ]
+  } else if (source === 'sample') {
+    message = 'Measuring from Kigali city centre (a sample start point).'
+    actions = [{ label: 'Use my real location', onClick: location.start }]
+  } else if (farFromKigaliMeters !== null) {
+    message = `Live, but you are ${formatDistance(farFromKigaliMeters)} from Kigali.`
+    actions = [{ label: 'Try from Kigali centre', onClick: location.useSample, primary: true }]
+  } else {
+    const accuracy = position?.accuracy
+    message =
+      accuracy != null
+        ? `Live location, accurate to about ${formatDistance(accuracy)}.`
+        : 'Live location on.'
+  }
+
+  const isLive = status === 'watching' && source === 'gps'
   return (
-    <div
-      className={`mobile-view-toggle ${className}`.trim()}
-      role="group"
-      aria-label="Choose discovery view"
-    >
-      <button
-        type="button"
-        className={activeView === 'list' ? 'is-active' : ''}
-        aria-pressed={activeView === 'list'}
-        onClick={() => onChange('list')}
-      >
-        List
-      </button>
-      <button
-        type="button"
-        className={activeView === 'map' ? 'is-active' : ''}
-        aria-pressed={activeView === 'map'}
-        onClick={() => onChange('map')}
-      >
-        Map
-      </button>
+    <div className={`location-bar${isLive ? ' is-live' : ''}`} role="status">
+      <span className="location-bar-icon" aria-hidden="true">
+        {status === 'locating' ? (
+          <Loader2 size={15} className="route-spin" />
+        ) : isLive ? (
+          <span className="route-live-dot" />
+        ) : (
+          <Locate size={15} />
+        )}
+      </span>
+      <span className="location-bar-text">{message}</span>
+      {actions.map((action) => (
+        <button
+          key={action.label}
+          type="button"
+          className={action.primary ? 'is-primary' : ''}
+          onClick={action.onClick}
+        >
+          {action.label}
+        </button>
+      ))}
+      {isLive && (
+        <button type="button" onClick={location.stop}>
+          Stop
+        </button>
+      )}
     </div>
   )
 }
@@ -99,7 +165,15 @@ function App() {
   const [sortMode, setSortMode] = useState<SortMode>('top-rated')
   const [selectedId, setSelectedId] = useState<string | null>(null)
   const [hoveredId, setHoveredId] = useState<string | null>(null)
-  const [mobileView, setMobileView] = useState<MobileView>('list')
+  const [sortTouched, setSortTouched] = useState(false)
+  const location = useUserLocation()
+  const isDesktop = useIsDesktop()
+  const [sheetSnap, setSheetSnap] = useState<SheetSnap>('half')
+  const [mapPadding, setMapPadding] = useState<MapPadding>({ top: 76, right: 0, bottom: 0, left: 0 })
+  const [routeTargetId, setRouteTargetId] = useState<string | null>(null)
+  const [travelMode, setTravelMode] = useState<TravelMode>('walking')
+  const [follow, setFollow] = useState(false)
+  const [locateNonce, setLocateNonce] = useState(0)
   const { route, params } = useLocation()
   const requestedPlaceId = route === 'explore' ? params.get('place') : null
   const [detailOpen, setDetailOpen] = useState(false)
@@ -134,20 +208,92 @@ function App() {
     setLoadAttempt((count) => count + 1)
   }
 
+  const userCoordinates = location.position?.coordinates ?? null
+  // Live straight-line distance to every place, recomputed on each GPS update.
+  const distances = useMemo(() => {
+    const result = new Map<string, number>()
+    if (!userCoordinates) return result
+    places.forEach((place) => result.set(place.id, distanceMeters(userCoordinates, place.coordinates)))
+    return result
+  }, [places, userCoordinates])
+
+  const farFromKigaliMeters = useMemo(() => {
+    if (!userCoordinates || location.source !== 'gps') return null
+    const meters = distanceMeters(userCoordinates, KIGALI_CENTRE)
+    return meters > FAR_FROM_KIGALI_METERS ? meters : null
+  }, [location.source, userCoordinates])
+
+  // Nearest first once we know where the visitor is, unless they chose a sort.
+  const effectiveSort: SortMode =
+    sortMode === 'nearest' && !userCoordinates
+      ? 'top-rated'
+      : !sortTouched && userCoordinates
+        ? 'nearest'
+        : sortMode
+
   const visibleExperiences = useMemo(() => {
     const filtered = places.filter(
       (experience) => category === 'All' || experience.category === category,
     )
 
     return filtered.sort((first, second) => {
-      if (sortMode === 'name') return first.title.localeCompare(second.title)
+      if (effectiveSort === 'nearest') {
+        return (distances.get(first.id) ?? 0) - (distances.get(second.id) ?? 0)
+      }
+      if (effectiveSort === 'name') return first.title.localeCompare(second.title)
 
       return (
         (second.rating ?? -1) - (first.rating ?? -1) ||
         first.title.localeCompare(second.title)
       )
     })
-  }, [category, places, sortMode])
+  }, [category, distances, effectiveSort, places])
+
+  const routeTarget = places.find((place) => place.id === routeTargetId) ?? null
+  const routeState = useLiveRoute(userCoordinates, routeTarget?.coordinates ?? null, travelMode)
+  const currentRoute =
+    routeState.status === 'ready'
+      ? routeState.route
+      : routeState.status === 'loading'
+        ? routeState.previous
+        : null
+
+  // The route card covers the top of a phone and the top right of a wide screen.
+  const cameraPadding = useMemo<MapPadding>(
+    () =>
+      routeTarget
+        ? isDesktop
+          ? { ...mapPadding, right: Math.max(mapPadding.right, 360) }
+          : { ...mapPadding, top: mapPadding.top + 150 }
+        : mapPadding,
+    [isDesktop, mapPadding, routeTarget],
+  )
+
+  const handleStartRoute = useCallback(
+    (id: string) => {
+      setRouteTargetId(id)
+      setDetailOpen(false)
+      setFollow(false)
+      if (!location.position && location.status !== 'locating') {
+        if (location.status === 'denied' || location.status === 'unsupported') location.useSample()
+        else location.start()
+      }
+      if (!isDesktop) setSheetSnap('peek')
+    },
+    [isDesktop, location],
+  )
+
+  const handleEndRoute = useCallback(() => {
+    setRouteTargetId(null)
+    setFollow(false)
+  }, [])
+
+  const handleFollowBreak = useCallback(() => setFollow(false), [])
+
+  const handleLocate = () => {
+    if (location.status !== 'watching' && location.status !== 'locating') location.start()
+    setLocateNonce((count) => count + 1)
+  }
 
   const neighborhoods = useMemo(() => {
     const groups = new Map<string, NeighborhoodGroup>()
@@ -247,7 +393,9 @@ function App() {
     )
 
   return (
-    <div className={`app-frame${route === 'landing' ? ' is-landing' : ''}`}>
+    <div
+      className={`app-frame${route === 'landing' ? ' is-landing' : ''}${route === 'explore' ? ' is-explore' : ''}`}
+    >
       <SiteHeader
         route={route}
         savedCount={savedExperiences.length}
@@ -263,62 +411,149 @@ function App() {
       {route === 'landing' ? (
         <LandingPage places={places} loadState={loadState} />
       ) : route === 'explore' ? (
-        <main className="discovery-layout">
-          <section
-            className={`discovery-panel${mobileView === 'map' ? ' is-mobile-hidden' : ''}`}
-            aria-labelledby="discovery-title"
-          >
-            <div className="discovery-heading">
-              <h1 id="discovery-title">Experiences, rooted in place.</h1>
-              <p className="discovery-subtitle">
-                Find a neighborhood story, then meet the people behind it.
-              </p>
-            </div>
+        <main
+          className="explore-layout"
+          aria-labelledby="discovery-title"
+          style={
+            {
+              '--map-top-inset': `${mapPadding.top}px`,
+              '--map-left-inset': `${mapPadding.left}px`,
+              '--map-bottom-inset': `${mapPadding.bottom}px`,
+            } as CSSProperties
+          }
+        >
+          <section className="explore-map" aria-label="Experience map">
+            <Suspense fallback={<div className="map-region" aria-label="Loading the map" />}>
+              <DiscoveryMap
+                experiences={visibleExperiences}
+                selectedId={selectedId}
+                hoveredId={hoveredId}
+                distances={distances}
+                userPosition={location.position}
+                route={currentRoute}
+                routeTargetId={routeTargetId}
+                follow={follow}
+                padding={cameraPadding}
+                locateNonce={locateNonce}
+                onSelect={handleSelectExperience}
+                onHover={setHoveredId}
+                onFollowBreak={handleFollowBreak}
+              />
+            </Suspense>
 
-            <MobileViewToggle activeView={mobileView} onChange={setMobileView} />
-
-            <div className="discovery-controls">
-              <div
-                className="filter-row"
-                role="group"
-                aria-label="Filter by experience category"
-              >
-                {categories.map((item) => (
-                  <button
-                    type="button"
-                    className={`filter-chip${category === item ? ' is-active' : ''}`}
-                    aria-pressed={category === item}
-                    key={item}
-                    onClick={() => handleCategoryChange(item)}
-                  >
-                    {item}
-                  </button>
-                ))}
-              </div>
-
-              <div className="sort-row">
-                <label htmlFor="sort-experiences">
-                  <SlidersHorizontal aria-hidden="true" size={15} />
-                  Sort
-                </label>
-                <select
-                  id="sort-experiences"
-                  value={sortMode}
-                  onChange={(event) => setSortMode(event.target.value as SortMode)}
-                >
-                  <option value="top-rated">Top rated</option>
-                  <option value="name">Name · A to Z</option>
-                </select>
-              </div>
-            </div>
-
-            <div className="experience-list" aria-live="polite">
-              {loadState === 'ready' && (
-                <p className="result-count">
-                  {visibleExperiences.length}{' '}
-                  {visibleExperiences.length === 1 ? 'place' : 'places'}
-                </p>
+            <button
+              type="button"
+              className={`map-locate-button is-${location.status}`}
+              aria-label={
+                location.status === 'watching' ? 'Centre the map on my location' : 'Show my location'
+              }
+              onClick={handleLocate}
+            >
+              {location.status === 'locating' ? (
+                <Loader2 aria-hidden="true" size={18} className="route-spin" />
+              ) : location.status === 'watching' ? (
+                <LocateFixed aria-hidden="true" size={18} />
+              ) : (
+                <Locate aria-hidden="true" size={18} />
               )}
+            </button>
+
+            <ul className="map-legend" aria-label="Pin colors by category">
+              {apiCategories.map((item) => {
+                const Icon = categoryIcons[item]
+                return (
+                  <li key={item} className={`is-${item.toLowerCase()}`}>
+                    <Icon aria-hidden="true" size={12} strokeWidth={2.25} />
+                    {item}
+                  </li>
+                )
+              })}
+            </ul>
+          </section>
+
+          {routeTarget && (
+            <RoutePanel
+              place={routeTarget}
+              route={routeState}
+              mode={travelMode}
+              straightMeters={distances.get(routeTarget.id) ?? null}
+              isSample={location.source === 'sample'}
+              locating={location.status === 'locating'}
+              follow={follow}
+              onModeChange={setTravelMode}
+              onFollowChange={setFollow}
+              onEnd={handleEndRoute}
+            />
+          )}
+
+          <ExploreDrawer
+            snap={sheetSnap}
+            onSnapChange={setSheetSnap}
+            onPaddingChange={setMapPadding}
+            collapsedLabel={`${visibleExperiences.length} ${visibleExperiences.length === 1 ? 'place' : 'places'}`}
+            header={
+              <>
+                <div className="discovery-heading">
+                  <h1 id="discovery-title">Experiences, rooted in place.</h1>
+                  <p className="discovery-subtitle">
+                    {loadState === 'ready'
+                      ? `${visibleExperiences.length} ${visibleExperiences.length === 1 ? 'place' : 'places'}${
+                          location.position ? ', nearest first' : ''
+                        } · find a neighborhood story, then meet the people behind it.`
+                      : 'Find a neighborhood story, then meet the people behind it.'}
+                  </p>
+                </div>
+
+                <LocationBar
+                  location={location}
+                  farFromKigaliMeters={farFromKigaliMeters}
+                />
+
+                <div className="discovery-controls">
+                  <div
+                    className="filter-row"
+                    role="group"
+                    aria-label="Filter by experience category"
+                  >
+                    {categories.map((item) => (
+                      <button
+                        type="button"
+                        className={`filter-chip${category === item ? ' is-active' : ''}`}
+                        aria-pressed={category === item}
+                        key={item}
+                        onClick={() => handleCategoryChange(item)}
+                      >
+                        {item}
+                      </button>
+                    ))}
+                  </div>
+
+                  <div className="sort-row">
+                    <label htmlFor="sort-experiences">
+                      <SlidersHorizontal aria-hidden="true" size={15} />
+                      Sort
+                    </label>
+                    <select
+                      id="sort-experiences"
+                      value={effectiveSort}
+                      onChange={(event) => {
+                        setSortTouched(true)
+                        setSortMode(event.target.value as SortMode)
+                      }}
+                    >
+                      <option value="nearest" disabled={!location.position}>
+                        Nearest to me{location.position ? '' : ' (turn on location)'}
+                      </option>
+                      <option value="top-rated">Top rated</option>
+                      <option value="name">Name · A to Z</option>
+                    </select>
+                  </div>
+                </div>
+              </>
+            }
+          >
+            <div className="experience-list" aria-live="polite">
+              <MapsCompare />
 
               {loadState === 'loading' ? (
                 <div className="empty-state" role="status">
@@ -355,6 +590,8 @@ function App() {
                       const isSaved = savedVisitState.data.experienceIds.includes(
                         experience.id,
                       )
+                      const meters = distances.get(experience.id)
+                      const isRouting = routeTargetId === experience.id
                       return (
                         <article
                           className={`experience-card${selectedId === experience.id ? ' is-selected' : ''}`}
@@ -396,64 +633,61 @@ function App() {
                                     {experience.rating.toFixed(1)}
                                   </span>
                                 )}
-                                {experience.languages.length > 0 && (
-                                  <span>{experience.languages.join(', ')}</span>
+                                {meters !== undefined ? (
+                                  <span className="experience-distance">
+                                    {formatDistance(meters)}
+                                    {meters < 25_000 &&
+                                      ` · ~${formatDuration(estimateWalkSeconds(meters))} walk`}
+                                  </span>
+                                ) : (
+                                  experience.languages.length > 0 && (
+                                    <span>{experience.languages.join(', ')}</span>
+                                  )
                                 )}
                               </div>
                             </div>
                           </button>
-                          <button
-                            type="button"
-                            className="card-save-button"
-                            aria-label={
-                              isSaved
-                                ? `Remove ${experience.title} from saved visits`
-                                : `Save ${experience.title} for later`
-                            }
-                            aria-pressed={isSaved}
-                            onClick={() => handleToggleSaved(experience.id)}
-                          >
-                            <Bookmark
-                              aria-hidden="true"
-                              size={16}
-                              fill={isSaved ? 'currentColor' : 'none'}
-                            />
-                          </button>
+                          <div className="card-side-actions">
+                            <button
+                              type="button"
+                              className="card-save-button"
+                              aria-label={
+                                isSaved
+                                  ? `Remove ${experience.title} from saved visits`
+                                  : `Save ${experience.title} for later`
+                              }
+                              aria-pressed={isSaved}
+                              onClick={() => handleToggleSaved(experience.id)}
+                            >
+                              <Bookmark
+                                aria-hidden="true"
+                                size={16}
+                                fill={isSaved ? 'currentColor' : 'none'}
+                              />
+                            </button>
+                            <button
+                              type="button"
+                              className="card-route-button"
+                              aria-label={`Route to ${experience.title}`}
+                              aria-pressed={isRouting}
+                              onClick={() => handleStartRoute(experience.id)}
+                            >
+                              <Navigation aria-hidden="true" size={15} />
+                            </button>
+                          </div>
                         </article>
                       )
                     })}
                   </section>
                 ))
               )}
-            </div>
-          </section>
 
-          <section
-            className={`map-panel${mobileView === 'list' ? ' is-mobile-hidden' : ''}`}
-            aria-label="Experience map"
-          >
-            <MobileViewToggle
-              activeView={mobileView}
-              className="map-view-toggle"
-              onChange={setMobileView}
-            />
-            <div className="map-overlay-label">
-              <MapPin aria-hidden="true" size={15} />
-              <span>
-                {visibleExperiences.length}{' '}
-                {visibleExperiences.length === 1 ? 'place' : 'places'} in view
-              </span>
+              <p className="explore-location-note">
+                Pins show public meeting points, not host addresses. Your location stays on this
+                device; it is only sent to Mapbox to draw a route you ask for.
+              </p>
             </div>
-            <Suspense fallback={<div className="map-region" aria-label="Loading the map" />}>
-              <DiscoveryMap
-                experiences={visibleExperiences}
-                selectedId={selectedId}
-                hoveredId={hoveredId}
-                isVisible={mobileView === 'map'}
-                onSelect={handleSelectExperience}
-              />
-            </Suspense>
-          </section>
+          </ExploreDrawer>
         </main>
       ) : (
         <main className="saved-page" aria-labelledby="saved-title">
@@ -563,6 +797,16 @@ function App() {
         }}
         onToggleSaved={handleToggleSaved}
         onBook={() => setBookingOpen(true)}
+        distanceLabel={
+          selectedExperience && distances.has(selectedExperience.id)
+            ? formatDistance(distances.get(selectedExperience.id)!)
+            : null
+        }
+        onRoute={
+          route === 'explore' && selectedExperience
+            ? () => handleStartRoute(selectedExperience.id)
+            : undefined
+        }
       />
 
       {selectedExperience && (

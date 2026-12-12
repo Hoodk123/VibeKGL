@@ -1,4 +1,4 @@
-import { Bookmark, CalendarDays, ExternalLink, Languages, MapPin, Star } from 'lucide-react'
+import { Bookmark, CalendarDays, ExternalLink, Languages, MapPin, Navigation, Star } from 'lucide-react'
 import { CategoryTile } from '@/components/category-tile'
 import { Button } from '@/components/ui/button'
 import {
@@ -19,6 +19,10 @@ interface ExperienceDetailSheetProps {
   onOpenChange: (open: boolean) => void
   onToggleSaved: (experienceId: string) => void
   onBook: () => void
+  /** Live straight-line distance, such as "1.2 km", when the visitor is located. */
+  distanceLabel?: string | null
+  /** Draws a live route on the Explore map; absent outside Explore. */
+  onRoute?: () => void
 }
 
 function formatVisitDate(visitDate: string) {
@@ -37,6 +41,8 @@ export function ExperienceDetailSheet({
   onOpenChange,
   onToggleSaved,
   onBook,
+  distanceLabel = null,
+  onRoute,
 }: ExperienceDetailSheetProps) {
   const relatedBookings = experience
     ? bookings.filter((booking) => booking.placeId === experience.id)
@@ -140,6 +146,13 @@ export function ExperienceDetailSheet({
                 Request a visit
               </Button>
             </div>
+            {onRoute && (
+              <Button type="button" variant="outline" className="detail-route-button" onClick={onRoute}>
+                <Navigation aria-hidden="true" size={15} />
+                Route on the map
+                {distanceLabel && <span className="detail-route-distance">{distanceLabel} away</span>}
+              </Button>
+            )}
             <a
               className="detail-directions-link"
               href={`https://www.google.com/maps/dir/?api=1&destination=${experience.coordinates[1]},${experience.coordinates[0]}`}
@@ -147,7 +160,7 @@ export function ExperienceDetailSheet({
               rel="noreferrer"
             >
               <MapPin aria-hidden="true" size={15} />
-              Directions to the meeting point
+              {onRoute ? 'Or open in Google Maps' : 'Directions to the meeting point'}
               <ExternalLink aria-hidden="true" size={13} />
             </a>
           </SheetFooter>
