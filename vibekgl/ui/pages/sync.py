@@ -51,8 +51,8 @@ class SyncPage(App):
 
     async def on_mount(self):
         self.business = route.business_id
-        store.page_title = "Public site"
-        set_title("Public site")
+        store.page_title = "VibeKGL site"
+        set_title("VibeKGL site")
         if store.api_token != "" and store.api_business == self.business:
             self.token = store.api_token
             self.awake = True
@@ -85,7 +85,7 @@ class SyncPage(App):
                 except Exception as e:
                     if (e.status == 0 or e.status == 502 or e.status == 503
                             or e.status == 504):
-                        failure = "The public site is not answering yet."
+                        failure = "The VibeKGL site is not answering yet."
                     else:
                         failure = e.message
                         stop = True       # an answer, just not a good one
@@ -101,7 +101,7 @@ class SyncPage(App):
         if e.status == 401:
             self.keep("")
             self.expired = True
-            self.error = "Your session with the public site ended."
+            self.error = "Your session with the VibeKGL site ended."
             return True
         return False
 
@@ -110,9 +110,9 @@ class SyncPage(App):
         self.expired = False
         self.code = ""
         if self.token == "":
-            self.error = "The public site gave no session. Try again."
+            self.error = "The VibeKGL site gave no session. Try again."
         else:
-            toast("Connected to the public site", kind="success")
+            toast("Connected to the VibeKGL site", kind="success")
 
     async def sign_in(self):
         """Sign in with Workpeg. The API parks the sign-in (it alone holds the
@@ -143,7 +143,7 @@ class SyncPage(App):
             elif e.status == 429:
                 self.error = "Too many attempts. Wait a minute, then try again."
             elif e.status == 0 or e.status == 504:
-                self.error = "The public site did not answer. Try again."
+                self.error = "The VibeKGL site did not answer. Try again."
             else:
                 self.error = e.message
         self.busy = ""
@@ -166,7 +166,7 @@ class SyncPage(App):
             elif e.status == 429:
                 self.error = "Too many attempts. Wait a minute, then try again."
             elif e.status == 0 or e.status == 504:
-                self.error = "The public site did not answer. Try again."
+                self.error = "The VibeKGL site did not answer. Try again."
             else:
                 self.error = e.message
         self.busy = ""
@@ -329,7 +329,7 @@ class SyncPage(App):
 
     async def collect_reviews(self):
         """Verified reviews (tourists the host checked in) go into Reviews,
-        where the Map page shows them. Left on the public site when Reviews
+        where the Map page shows them. Left on the VibeKGL site when Reviews
         is not set up yet, so none is lost. Returns how many were added."""
         table = await self.find(REVIEWS)
         if table == "":
@@ -405,7 +405,7 @@ class SyncPage(App):
         return Padding(
             Column(
                 PageHeader(
-                    "Public site",
+                    "VibeKGL site",
                     "Publish your places to tourists and collect the "
                     "bookings they send.",
                     Spacer(),
@@ -426,14 +426,14 @@ class SyncPage(App):
     def connect_card(self):
         if self.busy == "wake":
             return Container(
-                Row(Spinner(), Text("Reaching the public site...",
+                Row(Spinner(), Text("Reaching the VibeKGL site...",
                                     variant="muted"), gap=8, align="center"),
                 variant="card", padding=24,
             )
         elif not self.awake:
             return Container(
                 Column(
-                    Text("The public site is not answering",
+                    Text("The VibeKGL site is not answering",
                          variant="heading"),
                     Text("It may still be waking up. Try again in a "
                          "moment.", variant="muted"),
@@ -461,7 +461,7 @@ class SyncPage(App):
     def workpeg_part(self):
         if not self.can_workpeg:
             return Text("Sign in with Workpeg is not switched on for the "
-                        "public site yet.", variant="muted")
+                        "VibeKGL site yet.", variant="muted")
         elif self.busy == "connect":
             return Row(Button("Signing in...", disabled=True))
         else:
@@ -476,7 +476,7 @@ class SyncPage(App):
                 Input(TextInput(value=self.code, on_change=self.set_code,
                                 on_submit=self.connect, type="password"),
                       label="Dev code",
-                      hint="Only while the public site is in development."),
+                      hint="Only while the VibeKGL site is in development."),
                 Row(self.connect_button()),
                 gap=8,
             )
@@ -494,7 +494,7 @@ class SyncPage(App):
             Column(
                 Row(
                     Icon("circle-check", size=16),
-                    Text("Connected to the public site", weight="medium"),
+                    Text("Connected to the VibeKGL site", weight="medium"),
                     Spacer(),
                     Button("Disconnect", variant="link-gray", size="sm",
                            on_click=self.disconnect),
@@ -552,7 +552,7 @@ class SyncPage(App):
                     Text(f"{self.tourists_added} new tourists added"),
                     Text(f"{self.reviews_added} verified reviews added to "
                          "Reviews"),
-                    Text(f"{self.acknowledged} confirmed to the public site",
+                    Text(f"{self.acknowledged} confirmed to the VibeKGL site",
                          variant="muted"),
                     gap=8,
                 ),

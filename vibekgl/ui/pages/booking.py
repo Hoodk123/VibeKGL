@@ -1,7 +1,7 @@
 """One booking: read it, mark it visited or a no-show, cancel it after
 asking (a paid booking then owes a refund), edit it, or delete it.
 
-A booking from the public site keeps its origin at the head of Notes:
+A booking from the VibeKGL site keeps its origin at the head of Notes:
 "web:<request id> From the public site. <email> <phone>", then anything
 the tourist or host added. Collect bookings, check-in and receipts find the
 booking by that head, so this page shows it as a reference and contact
@@ -363,7 +363,7 @@ class BookingPage(App):
                 Column(
                     Row(
                         Icon("world", size=16),
-                        Expanded(Text("From the public site",
+                        Expanded(Text("From the VibeKGL site",
                                       weight="semibold")),
                         Tag(self.web_ref, tone="neutral"),
                         gap=8, align="center",
