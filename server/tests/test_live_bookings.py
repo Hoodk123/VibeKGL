@@ -103,6 +103,17 @@ def test_callback_refuses_stale_and_replayed(workpeg):
     assert send("permission.granted", {**GRANT, "sequence": 2}, delivery=d).status_code == 409
 
 
+def test_failed_callback_can_be_retried(workpeg):
+    # whoami fails once (revoked-looking key): Workpeg's retry with the same
+    # delivery id must be handled, not refused as "replayed".
+    d = str(uuid.uuid4())
+    workpeg["revoked"].add("wpin_live_key")
+    assert send("permission.granted", {**GRANT, "sequence": 1}, delivery=d).status_code == 422
+    workpeg["revoked"].clear()
+    assert send("permission.granted", {**GRANT, "sequence": 1}, delivery=d).status_code == 200
+    assert store.inbound_key("g1") is not None
+
+
 def test_key_is_sealed_and_old_sequence_refused(workpeg):
     assert send("permission.granted", {**GRANT, "sequence": 2}).status_code == 200
     held = store.inbound_key("g1")

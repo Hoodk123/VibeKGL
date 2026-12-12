@@ -113,6 +113,17 @@ def bookings_table(tables) -> str:
 
 def handle(headers, raw: bytes) -> dict:
     body = check_signature(headers, raw)
+    try:
+        return _handle(body)
+    except Exception:
+        # check_signature recorded the delivery id; a failure here (whoami,
+        # the database) must not turn Workpeg's retry into "replayed" and lose
+        # the key. The sequence check still stops a real duplicate.
+        store.forget_delivery(str(body.get("delivery") or ""))
+        raise
+
+
+def _handle(body: dict) -> dict:
     event = body["event"]
     grant = str(body.get("grant") or "")
     if event == "permission.granted":
