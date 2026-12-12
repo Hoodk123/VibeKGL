@@ -2,6 +2,7 @@ import { Car, Crosshair, ExternalLink, Footprints, Loader2, MapPinCheck, X } fro
 import {
   formatDistance,
   formatDuration,
+  type LocationStatus,
   type RouteState,
   type TravelMode,
 } from '@/lib/geo'
@@ -15,10 +16,14 @@ interface RoutePanelProps {
   straightMeters: number | null
   isSample: boolean
   locating: boolean
+  /** Why there may be no start point yet: blocked, no fix, or unsupported. */
+  locationStatus: LocationStatus
   follow: boolean
   onModeChange: (mode: TravelMode) => void
   onFollowChange: (follow: boolean) => void
   onEnd: () => void
+  onRetryLocation: () => void
+  onUseSample: () => void
 }
 
 const ARRIVED_WITHIN_METERS = 40
@@ -31,14 +36,25 @@ export function RoutePanel({
   straightMeters,
   isSample,
   locating,
+  locationStatus,
   follow,
   onModeChange,
   onFollowChange,
   onEnd,
+  onRetryLocation,
+  onUseSample,
 }: RoutePanelProps) {
   const current =
     route.status === 'ready' ? route.route : route.status === 'loading' ? route.previous : null
   const arrived = !isSample && straightMeters !== null && straightMeters <= ARRIVED_WITHIN_METERS
+  // No start point and none on the way: say why instead of spinning forever.
+  const noStart = straightMeters === null && !locating
+  const noStartMessage =
+    locationStatus === 'denied'
+      ? 'Location is blocked for this site, so there is no start point for the route.'
+      : locationStatus === 'unsupported'
+        ? 'This browser cannot share a location, so there is no start point for the route.'
+        : 'Your phone has not found a GPS fix yet. Step outside, or start from the city centre.'
 
   return (
     <section className="route-panel" aria-label={`Route to ${place.title}`} aria-live="polite">
@@ -57,6 +73,20 @@ export function RoutePanel({
           <MapPinCheck aria-hidden="true" size={18} />
           You have arrived at the meeting point.
         </p>
+      ) : noStart ? (
+        <div className="route-panel-nostart">
+          <p className="route-panel-status">{noStartMessage}</p>
+          <div className="route-panel-nostart-actions">
+            <button type="button" className="is-primary" onClick={onUseSample}>
+              Start from Kigali centre
+            </button>
+            {(locationStatus === 'unavailable' || locationStatus === 'idle') && (
+              <button type="button" onClick={onRetryLocation}>
+                Try my location again
+              </button>
+            )}
+          </div>
+        </div>
       ) : locating && straightMeters === null ? (
         <p className="route-panel-status">
           <Loader2 aria-hidden="true" size={15} className="route-spin" />
@@ -108,7 +138,7 @@ export function RoutePanel({
             Drive
           </button>
         </div>
-        {!isSample && (
+        {!isSample && straightMeters !== null && (
           <button
             type="button"
             className="route-follow"

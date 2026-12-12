@@ -491,10 +491,13 @@ function App() {
               straightMeters={distances.get(routeTarget.id) ?? null}
               isSample={location.source === 'sample'}
               locating={location.status === 'locating'}
+              locationStatus={location.status}
               follow={follow}
               onModeChange={setTravelMode}
               onFollowChange={setFollow}
               onEnd={handleEndRoute}
+              onRetryLocation={location.start}
+              onUseSample={location.useSample}
             />
           )}
 
