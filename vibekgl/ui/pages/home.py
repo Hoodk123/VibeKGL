@@ -230,6 +230,40 @@ class HomePage(App):
         self.paid_via = "cash"
         self.issuing = True
 
+    async def check_in(self, row_id):
+        """The tourist arrived: tell the public site (so they can review
+        the visit) and mark the booking visited here."""
+        v = next((x for x in self.visits if x["id"] == row_id), None)
+        if v is None or self.sending:
+            return
+        if not self.connected():
+            toast("Connect on the Public site page first, then check in.",
+                  kind="warning")
+            return
+        self.sending = True
+        try:
+            await http.post(API + "/peg/checkins", {"reference": v["ref"]},
+                            auth=store.api_token)
+            row = await workpeg.get_row(self.bookings_table, row_id)
+            data = {}
+            for key in row["data"]:
+                data[key] = row["data"][key]
+            data["status"] = "visited"
+            await workpeg.update_row(self.bookings_table, row_id,
+                                     {"data": data})
+            toast(f"{v['tourist']} checked in. They can now review the "
+                  "visit.", kind="success")
+        except Exception as e:
+            if e.status == 401:
+                store.api_token = ""
+                store.api_business = ""
+                toast("Your session with the public site ended. Connect "
+                      "again on the Public site page.", kind="warning")
+            else:
+                toast(e.message, kind="danger")
+        self.sending = False
+        await self.load()
+
     def close_issue(self):
         if not self.sending:
             self.issuing = False
@@ -631,9 +665,11 @@ class HomePage(App):
                     Column(
                         Text("Visits & receipts", variant="heading"),
                         Text("Bookings from the public site, by the "
-                             "reference the tourist was given. Once you "
-                             "have served them, issue the receipt: it is "
-                             "emailed to them at once.", variant="caption"),
+                             "reference the tourist was given. Check them "
+                             "in when they arrive, so they can review the "
+                             "visit; issue the receipt once served, and it "
+                             "is emailed to them at once.",
+                             variant="caption"),
                         self.connect_hint(),
                         self.visits_table(),
                         gap=16,
@@ -674,7 +710,7 @@ class HomePage(App):
                     TableCell(title="Experience"),
                     TableCell(title="Visit"),
                     TableCell(title="Status"),
-                    TableCell(title="Receipt"),
+                    TableCell(title="Check-in and receipt"),
                 ),
                 *[TableRow(
                     TableCell(Text(v["ref"], variant="code")),
@@ -685,6 +721,11 @@ class HomePage(App):
                     TableCell(StatusTag(v["status"])),
                     TableCell(
                         Row(
+                            Button("Check in", variant="outline-gray",
+                                   size="sm", icon="user-check",
+                                   visible=v["status"] != "visited"
+                                   and v["number"] == "",
+                                   on_click=lambda: self.check_in(v["id"])),
                             Tag(v["number"], tone="success",
                                 visible=v["number"] != ""),
                             Button("Issue receipt", variant="outline-gray",

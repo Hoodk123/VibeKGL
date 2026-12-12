@@ -61,6 +61,7 @@ function toPlace(raw: ApiPlace): Place | null {
     hasMomo: (raw.momo_pay_code ?? '') !== '',
     photos: (raw.photos ?? []).filter((url) => url.startsWith('https://')),
     rating: typeof raw.rating === 'number' ? raw.rating : null,
+    reviewCount: typeof raw.review_count === 'number' ? raw.review_count : 0,
   }
 }
 
@@ -103,6 +104,31 @@ export interface BookingStatus {
   /** The host has it in their bookings (live, or collected by the host). */
   with_host: boolean
   delivered_via: 'live' | 'collect' | null
+  /** The host checked the tourist in, so they may review the visit. */
+  checked_in: boolean
+  reviewed: boolean
+}
+
+export interface ReviewRequest {
+  rating: number
+  comment: string
+  recommend: boolean
+}
+
+/** A review of a visit the host checked in. Throws ApiError with the API's words. */
+export async function postReview(reference: string, body: ReviewRequest): Promise<void> {
+  requireApi()
+  let response: Response
+  try {
+    response = await fetch(`${API_URL}/public/bookings/${encodeURIComponent(reference)}/review`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(body),
+    })
+  } catch {
+    throw new ApiError(0, 'The VibeKGL API did not answer. Check your connection and try again.')
+  }
+  if (!response.ok) throw new ApiError(response.status, await problemTitle(response))
 }
 
 /** Whether the host has a request yet. A 404 means the request expired. */

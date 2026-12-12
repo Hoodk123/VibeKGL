@@ -257,6 +257,7 @@ def issue_receipt(body: ReceiptIn, request: Request, authorization: Optional[str
         return problem(404, "no-such-booking",
                        "No booking from the public site has that reference here, "
                        "or it is older than 90 days.")
+    store.check_in(who[0], body.reference)     # a receipt means they came
     email = (booking["data"].get("email") or "").strip()
     held = store.receipt_for(who[0], body.reference)
     if held and not body.resend:
@@ -288,6 +289,39 @@ def issue_receipt(body: ReceiptIn, request: Request, authorization: Optional[str
             "total": data["total"], "vat": data["vat"], "reason": reason, "already": False}
 
 
+class RefIn(BaseModel):
+    reference: str = Field(pattern=r"^[A-Fa-f0-9]{8}$")
+
+
+@app.post("/api/v1/peg/checkins")
+def check_in(body: RefIn, authorization: Optional[str] = Header(None)):
+    """The host checks the tourist in; only then can the tourist review."""
+    who = _peg(authorization)
+    if not who:
+        return problem(401, "token-invalid", "Sign in again.")
+    at = store.check_in(who[0], body.reference)
+    if at is None:
+        return problem(404, "no-such-booking",
+                       "No booking from the public site has that reference here.")
+    return {"checked_in": True, "reference": body.reference.upper()}
+
+
+@app.get("/api/v1/peg/reviews")
+def collect_reviews(authorization: Optional[str] = Header(None)):
+    who = _peg(authorization)
+    if not who:
+        return problem(401, "token-invalid", "Sign in again.")
+    return {"reviews": store.reviews_to_collect(who[0])}
+
+
+@app.post("/api/v1/peg/reviews/ack")
+def ack_reviews(body: AckBody, authorization: Optional[str] = Header(None)):
+    who = _peg(authorization)
+    if not who:
+        return problem(401, "token-invalid", "Sign in again.")
+    return {"acknowledged": store.ack_reviews(who[0], body.ids)}
+
+
 # ========================================================= workpeg callback
 @app.post("/api/v1/workpeg/permissions")
 async def workpeg_permissions(request: Request, background: BackgroundTasks):
@@ -312,10 +346,15 @@ async def workpeg_permissions(request: Request, background: BackgroundTasks):
 # ========================================================= public routes
 @app.get("/api/v1/public/places")
 def public_places():
+    ratings = store.place_ratings()
     out = []
     for p in store.list_places():
         p = dict(p)
         p.pop("business", None)  # tourists never see business ids
+        avg, n = ratings.get(p["id"], (None, 0))
+        if n:
+            p["rating"] = avg    # verified reviews only: tourists the host checked in
+        p["review_count"] = n
         out.append(p)
     return {"places": out}
 
@@ -382,7 +421,38 @@ def booking_status(reference: str, request: Request):
             "visit_date": b["data"].get("visit_date", ""),
             "guests": b["data"].get("guests", 1),
             "with_host": b["delivered_at"] is not None,
-            "delivered_via": b["delivered_via"] or None}
+            "delivered_via": b["delivered_via"] or None,
+            "checked_in": b["checked_in_at"] is not None,
+            "reviewed": store.has_review(b["id"])}
+
+
+class ReviewIn(BaseModel):
+    rating: int = Field(ge=1, le=5)
+    comment: str = Field("", max_length=500)
+    recommend: bool = True
+
+
+@app.post("/api/v1/public/bookings/{reference}/review", status_code=201)
+def review_booking(reference: str, body: ReviewIn, request: Request):
+    """Only a tourist the host checked in can review, once, by their reference."""
+    if not security.allow(f"review:{_client_ip(request)}", 10):
+        return problem(429, "slow-down", "Too many requests. Try again in a minute.")
+    b = store.booking_by_reference(reference) if REFERENCE.match(reference) else None
+    if not b:
+        return problem(404, "no-such-booking", "No booking has that reference.")
+    if not b["checked_in_at"]:
+        return problem(403, "not-checked-in",
+                       "You can review once the host has checked you in.")
+    place = store.find_place(b["place_id"])
+    if not place:
+        return problem(404, "no-such-place", "That place is no longer listed.")
+    first = (b["data"].get("tourist_name") or "A guest").split()[0][:40]
+    added = store.add_review(b, place["business"], {
+        "reviewer": first, "comment": " ".join(body.comment.split()),
+        "recommend": body.recommend, "reference": reference.upper()}, body.rating)
+    if not added:
+        return problem(409, "already-reviewed", "You already reviewed this visit. Thank you!")
+    return {"status": "published"}
 
 
 @app.get("/healthz")

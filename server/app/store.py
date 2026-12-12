@@ -40,7 +40,8 @@ CREATE TABLE IF NOT EXISTS bookings (
     leased_until {float} NOT NULL DEFAULT 0,
     delivered_at {float},
     delivered_via TEXT NOT NULL DEFAULT '',
-    workpeg_row INTEGER NOT NULL DEFAULT 0
+    workpeg_row INTEGER NOT NULL DEFAULT 0,
+    checked_in_at {float}
 );
 CREATE TABLE IF NOT EXISTS signins (
     binding_digest TEXT PRIMARY KEY,
@@ -77,17 +78,27 @@ CREATE TABLE IF NOT EXISTS receipts (
     PRIMARY KEY (business, number),
     UNIQUE (business, reference)
 );
+CREATE TABLE IF NOT EXISTS reviews (
+    booking_id TEXT PRIMARY KEY,
+    business TEXT NOT NULL,
+    place_id TEXT NOT NULL,
+    data TEXT NOT NULL,
+    rating INTEGER NOT NULL,
+    created_at {float} NOT NULL,
+    collected_at {float}
+);
 CREATE TABLE IF NOT EXISTS deliveries (
     delivery TEXT PRIMARY KEY,
     expires_at {float} NOT NULL
 );
 """
-TABLES = ("places", "bookings", "signins", "members", "inbound_keys", "deliveries", "receipts")
+TABLES = ("places", "bookings", "signins", "members", "inbound_keys", "deliveries", "receipts", "reviews")
 # Columns added after a database was first made: (table, column, sql type).
 ADDED = (("signins", "business", "TEXT NOT NULL DEFAULT ''"),
          ("bookings", "delivered_at", "{float}"),
          ("bookings", "delivered_via", "TEXT NOT NULL DEFAULT ''"),
-         ("bookings", "workpeg_row", "INTEGER NOT NULL DEFAULT 0"))
+         ("bookings", "workpeg_row", "INTEGER NOT NULL DEFAULT 0"),
+         ("bookings", "checked_in_at", "{float}"))
 
 
 def _database_url() -> str:
@@ -285,14 +296,14 @@ def undelivered_for(business: str, limit: int = 50) -> list[dict]:
 def booking_by_reference(reference: str):
     """A tourist's own booking, by the 8-character reference they were given."""
     ref = reference.lower()
-    rows = _run("SELECT id, place_id, data, created_at, delivered_at, delivered_via"
-                " FROM bookings WHERE id LIKE ?", (ref + "%",)).fetchall()
+    rows = _run("SELECT id, place_id, data, created_at, delivered_at, delivered_via,"
+                " checked_in_at FROM bookings WHERE id LIKE ?", (ref + "%",)).fetchall()
     if len(rows) != 1:
         return None
     r = rows[0]
     return {"id": r["id"], "place_id": r["place_id"], "data": json.loads(r["data"]),
             "created_at": r["created_at"], "delivered_at": r["delivered_at"],
-            "delivered_via": r["delivered_via"]}
+            "delivered_via": r["delivered_via"], "checked_in_at": r["checked_in_at"]}
 
 
 def business_booking(business: str, reference: str):
@@ -302,6 +313,62 @@ def business_booking(business: str, reference: str):
         return None
     r = _run("SELECT business FROM bookings WHERE id = ?", (b["id"],)).fetchone()
     return b if r and r["business"] == business else None
+
+
+def check_in(business: str, reference: str):
+    """The host says the tourist came. Returns when, or None if not theirs."""
+    b = business_booking(business, reference)
+    if not b:
+        return None
+    if b["checked_in_at"]:
+        return b["checked_in_at"]
+    now = time.time()
+    _run("UPDATE bookings SET checked_in_at = ? WHERE id = ? AND checked_in_at IS NULL",
+         (now, b["id"]))
+    return now
+
+
+# ---------------------------------------------------------------- reviews
+def add_review(booking: dict, business: str, data: dict, rating: int) -> bool:
+    """One review per checked-in booking. False when it already has one."""
+    with _lock:
+        if _run("SELECT 1 FROM reviews WHERE booking_id = ?", (booking["id"],)).fetchone():
+            return False
+        _run("INSERT INTO reviews (booking_id, business, place_id, data, rating, created_at)"
+             " VALUES (?,?,?,?,?,?)",
+             (booking["id"], business, booking["place_id"], json.dumps(data), rating,
+              time.time()))
+        return True
+
+
+def has_review(booking_id: str) -> bool:
+    return _run("SELECT 1 FROM reviews WHERE booking_id = ?", (booking_id,)).fetchone() is not None
+
+
+def place_ratings() -> dict:
+    """place_id -> (average, count), over verified reviews only."""
+    rows = _run("SELECT place_id, AVG(rating) AS avg, COUNT(*) AS n FROM reviews"
+                " GROUP BY place_id").fetchall()
+    return {r["place_id"]: (round(float(r["avg"]), 1), int(r["n"])) for r in rows}
+
+
+def reviews_to_collect(business: str, limit: int = 100) -> list[dict]:
+    rows = _run("SELECT booking_id, place_id, data, rating, created_at FROM reviews"
+                " WHERE business = ? AND collected_at IS NULL ORDER BY created_at LIMIT ?",
+                (business, limit)).fetchall()
+    return [{"id": r["booking_id"], "place_id": r["place_id"], "rating": r["rating"],
+             "created_at": r["created_at"], **json.loads(r["data"])} for r in rows]
+
+
+def ack_reviews(business: str, ids: list[str]) -> int:
+    done = 0
+    now = time.time()
+    with _tx():
+        for i in ids:
+            done += _run("UPDATE reviews SET collected_at = ? WHERE business = ?"
+                         " AND booking_id = ? AND collected_at IS NULL",
+                         (now, business, i)).rowcount
+    return done
 
 
 # --------------------------------------------------------------- receipts

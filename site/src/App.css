@@ -885,6 +885,7 @@
 .saved-booking {
   align-items: center;
   display: flex;
+  flex-wrap: wrap;
   gap: 1rem;
   justify-content: space-between;
   padding: 0.8rem 0;
@@ -2813,4 +2814,75 @@ textarea {
     animation: none;
     transition: none;
   }
+}
+
+/* Review of a visit the host checked in */
+.saved-review {
+  display: grid;
+  flex-basis: 100%;
+  gap: 0.45rem;
+}
+
+.saved-review fieldset {
+  border: 0;
+  margin: 0;
+  padding: 0;
+}
+
+.saved-review legend,
+.saved-review label {
+  color: #44403c;
+  font-size: 0.8rem;
+  font-weight: 600;
+}
+
+.saved-review-stars {
+  display: flex;
+  gap: 0.25rem;
+  margin-top: 0.3rem;
+}
+
+.saved-review-stars button {
+  background: none;
+  border: 0;
+  border-radius: 6px;
+  color: #b45309;
+  cursor: pointer;
+  min-height: 44px;
+  min-width: 44px;
+  padding: 0;
+}
+
+.saved-review-stars button:focus-visible,
+.saved-review-submit:focus-visible {
+  outline: 2px solid #15803d;
+  outline-offset: 2px;
+}
+
+.saved-review textarea {
+  border: 1px solid #d6d3d1;
+  border-radius: 8px;
+  font: inherit;
+  padding: 0.5rem;
+}
+
+.saved-review-error {
+  color: #b91c1c;
+  text-align: left !important;
+}
+
+.saved-review-submit {
+  background: #15803d;
+  border: 0;
+  border-radius: 999px;
+  color: #fff;
+  cursor: pointer;
+  font-weight: 600;
+  justify-self: start;
+  min-height: 44px;
+  padding: 0 1.25rem;
+}
+
+.saved-review-submit:disabled {
+  opacity: 0.6;
 }

@@ -24,6 +24,7 @@ API = "https://vibekgl.netlify.app/api/v1"   # not a secret
 PLACES = "places"
 BOOKINGS = "bookings"
 TOURISTS = "tourists"
+REVIEWS = "reviews"
 WINDOW = 500
 WAKE_TRIES = 4      # the free Render host sleeps; its first answer can take ~a minute
 
@@ -46,6 +47,7 @@ class SyncPage(App):
     already = State(0)
     tourists_added = State(0)
     acknowledged = State(0)
+    reviews_added = State(0)
 
     async def on_mount(self):
         self.business = route.business_id
@@ -311,6 +313,7 @@ class SyncPage(App):
                                           {"ids": done_ids},
                                           auth=self.token)
                     acked = ack.get("acknowledged", len(done_ids))
+                self.reviews_added = await self.collect_reviews()
                 self.collected = len(incoming)
                 self.written = written
                 self.already = already
@@ -322,6 +325,47 @@ class SyncPage(App):
             if not self.lost_token(e):
                 self.error = e.message
         self.busy = ""
+
+    async def collect_reviews(self):
+        """Verified reviews (tourists the host checked in) go into Reviews,
+        where the Map page shows them. Left on the public site when Reviews
+        is not set up yet, so none is lost. Returns how many were added."""
+        table = await self.find(REVIEWS)
+        if table == "":
+            return 0
+        got = await http.get(API + "/peg/reviews", auth=self.token)
+        incoming = got.get("reviews", []) or []
+        rows = await workpeg.get_rows(table, limit=WINDOW)
+        top = rows[0]["position"] if len(rows) > 0 else 0
+        done = []
+        added = 0
+        for rv in incoming:
+            rid = f"{rv.get('id', '')}"
+            ref = rv.get("reference", "") or ""
+            place = f"{rv.get('place_id', '')}"
+            if rid == "" or place == "":
+                continue
+            mark = f"Verified visit {ref}"
+            if any(r for r in rows
+                   if mark in (r["data"].get("reviewer", "") or "")):
+                done.append(rid)
+                continue
+            top += 1000
+            await workpeg.add_row(table, {
+                "data": {"place_id": int(place),
+                         "rating": rv.get("rating", 5) or 5,
+                         "reviewer": f"{rv.get('reviewer', '') or 'A guest'}"
+                                     f" ({mark})",
+                         "comment": rv.get("comment", "") or "",
+                         "recommend": rv.get("recommend", True) == True},
+                "position": top,
+            })
+            added += 1
+            done.append(rid)
+        if len(done) > 0:
+            await http.post(API + "/peg/reviews/ack", {"ids": done},
+                            auth=self.token)
+        return added
 
     async def add_tourist(self, table, b, email, phone, mark):
         """Adds the tourist unless a row has the same email or phone.
@@ -457,7 +501,8 @@ class SyncPage(App):
                 ),
                 Text("Publishing replaces the public copy with your active "
                      "places. Collecting writes new requests into Bookings "
-                     "and Tourists.", variant="muted"),
+                     "and Tourists, and verified reviews into Reviews.",
+                     variant="muted"),
                 Wrap(self.publish_button(), self.collect_button(),
                      spacing=12),
                 gap=16,
@@ -504,6 +549,8 @@ class SyncPage(App):
                     Text(f"{self.written} new bookings written, "
                          f"{self.already} already here"),
                     Text(f"{self.tourists_added} new tourists added"),
+                    Text(f"{self.reviews_added} verified reviews added to "
+                         "Reviews"),
                     Text(f"{self.acknowledged} confirmed to the public site",
                          variant="muted"),
                     gap=8,

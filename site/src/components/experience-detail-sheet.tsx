@@ -86,6 +86,8 @@ export function ExperienceDetailSheet({
                   <strong className="detail-overall-rating">
                     <Star aria-hidden="true" size={14} fill="currentColor" />
                     {experience.rating.toFixed(1)}
+                    {experience.reviewCount > 0 &&
+                      ` · ${experience.reviewCount} verified ${experience.reviewCount === 1 ? 'visit' : 'visits'}`}
                   </strong>
                 </div>
               )}
