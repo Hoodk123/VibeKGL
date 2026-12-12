@@ -13,7 +13,7 @@ from workpeg.ui import (
     App, State, Padding, Column, Row, Wrap, Container, Text, Button,
     Canvas, Rect, Line, CanvasText, Table, TableHeader, TableRow, TableCell,
     Tag, Icon, Spacer, Expanded, Modal, Form, Field, Input, TextInput,
-    MoneyInput, Select, Image, Center, biz_url, dates, http, navigate, on_table_change,
+    MoneyInput, Select, Image, Center, Switch, biz_url, dates, http, navigate, on_table_change,
     route, set_title, store, toast, workpeg, required, numeric,
 )
 
@@ -48,6 +48,17 @@ class HomePage(App):
     counted = State(0)             # bookings the numbers are drawn from
     demo_only = State(False)       # only DEMO rows so far: numbers are demo
     demo_left_out = State(0)       # DEMO rows ignored beside real ones
+    demo_count = State(0)          # DEMO rows in the window
+    show_demo = State(False)       # the host asked to count DEMO rows too
+    can_show_demo = State(False)   # real and DEMO rows both exist
+    demo_in_view = State(False)    # the numbers on screen include DEMO rows
+    demo_note = State("")
+    rows_seen = State([])          # the last window, to recount on a toggle
+    earned_total = State("RWF 0")
+    earned_detail = State("")
+    expected = State("RWF 0")
+    expected_detail = State("")
+    revenue_bars = State([])       # [{label, value, w, ty, by, vx, vy}]
     requests_month = State("0")
     requests_detail = State("")
     upcoming = State("0")
@@ -136,9 +147,23 @@ class HomePage(App):
         this_month = now[:7]
         real = [r for r in rows if not self.is_demo(r["data"])]
         demo_count = len(rows) - len(real)
+        self.rows_seen = rows
+        self.demo_count = demo_count
         self.demo_only = len(real) == 0 and demo_count > 0
-        self.demo_left_out = demo_count if len(real) > 0 else 0
-        use = real if len(real) > 0 else rows
+        self.can_show_demo = len(real) > 0 and demo_count > 0
+        if self.show_demo and self.can_show_demo:
+            use = rows
+            self.demo_left_out = 0
+            self.demo_in_view = True
+            self.demo_note = (f"Showing {demo_count} DEMO bookings beside "
+                              f"your {len(real)} real ones. Turn the switch "
+                              "off for your real numbers.")
+        else:
+            self.demo_left_out = demo_count if len(real) > 0 else 0
+            use = real if len(real) > 0 else rows
+            self.demo_in_view = self.demo_only
+            self.demo_note = ("These numbers come from the DEMO rows. "
+                              "Your first real booking replaces them.")
         self.counted = len(use)
         requests_month = 0
         requests_all = 0
@@ -147,6 +172,11 @@ class HomePage(App):
         paid_month = 0
         refunds = 0
         refund_count = 0
+        earned_total = 0
+        earned_count = 0
+        expected = 0
+        expected_count = 0
+        by_experience = {}
         ahead = []
         counts = {"upcoming": 0, "to_update": 0, "visited": 0,
                   "no_show": 0, "cancelled": 0}
@@ -165,6 +195,9 @@ class HomePage(App):
                     upcoming += 1
                     counts["upcoming"] += 1
                     ahead.append(when)
+                    if not d.get("paid", False):
+                        expected += amount
+                        expected_count += 1
                 else:
                     to_update += 1
                     counts["to_update"] += 1
@@ -172,8 +205,16 @@ class HomePage(App):
                 counts[status] += 1
             if status != "cancelled":
                 by_month[when[:7]] = by_month.get(when[:7], 0) + 1
-                if d.get("paid", False) and when[:7] == this_month:
+                if (d.get("paid", False) and when[:7] == this_month and
+                        not d.get("refund_due", False)):
                     paid_month += amount
+            # Earned: marked paid and not owed back. A cancelled booking
+            # that was paid and not refunded is still money kept.
+            if d.get("paid", False) and not d.get("refund_due", False):
+                earned_total += amount
+                earned_count += 1
+                name = d.get("experience", "") or "Other"
+                by_experience[name] = by_experience.get(name, 0) + amount
             if d.get("refund_due", False):
                 refunds += amount
                 refund_count += 1
@@ -187,6 +228,13 @@ class HomePage(App):
                                 if len(nxt) > 0 else "Nothing booked ahead")
         self.to_update = f"{to_update}"
         self.paid_month = self.money(paid_month)
+        self.earned_total = self.money(earned_total)
+        self.earned_detail = (f"{earned_count} bookings marked paid, "
+                              "refunds left out")
+        self.expected = self.money(expected)
+        self.expected_detail = (f"{expected_count} upcoming visits not "
+                                "marked paid yet")
+        self.revenue_bars = self.hbars(self.top_five(by_experience))
         self.refunds = self.money(refunds)
         self.refund_count = refund_count
 
@@ -491,6 +539,52 @@ class HomePage(App):
             })
         return out
 
+    def top_five(self, totals):
+        """The five largest totals, largest first, without sort keys (the
+        compiler has none): pick the biggest left, five times."""
+        left = [{"label": k, "value": totals[k]} for k in totals]
+        out = []
+        for n in range(5):
+            best = -1
+            for i in range(len(left)):
+                if best < 0 or left[i]["value"] > left[best]["value"]:
+                    best = i
+            if best >= 0:
+                out.append(left[best])
+                left = [left[i] for i in range(len(left)) if i != best]
+        return out
+
+    def hbars(self, items):
+        """Horizontal bars for a CHART_W x CHART_H canvas: 44 px a row, the
+        name above its bar and the amount after it."""
+        biggest = 0
+        for item in items:
+            if item["value"] > biggest:
+                biggest = item["value"]
+        span = CHART_W - 130
+        out = []
+        for i in range(len(items)):
+            value = items[i]["value"]
+            w = (value / biggest) * span if biggest > 0 else 0
+            top = i * 46
+            out.append({
+                "label": items[i]["label"],
+                "value": self.money(value),
+                "w": w if w > 2 else 2,
+                "ty": top + 14,
+                "by": top + 20,
+                "vx": (w if w > 2 else 2) + 8,
+                "vy": top + 33,
+            })
+        return out
+
+    def set_show_demo(self, value):
+        self.show_demo = value
+        self.compute(self.rows_seen)
+
+    def open_ai(self):
+        navigate(biz_url("/chats"))
+
     async def retry(self):
         self.loading = True
         await self.load()
@@ -502,22 +596,38 @@ class HomePage(App):
         navigate(biz_url("/bookings"))
 
     async def add_demo(self):
+        """Adds the DEMO tourists and bookings this business does not have
+        yet. Only rows marked DEMO are written; nothing is changed or
+        removed, so running it twice adds nothing the second time."""
         if self.demo_busy or self.missing:
             return
         self.demo_busy = True
         try:
-            # Look again: only ever fill tables that are still empty.
-            t = await workpeg.get_rows(self.tourists_table, limit=1)
-            b = await workpeg.get_rows(self.bookings_table, limit=1)
-            if len(t) > 0 or len(b) > 0:
-                toast("Your tables already hold data; demo data is only "
-                      "added to empty ones.", kind="warning")
+            trows = await workpeg.get_rows(self.tourists_table, limit=LIMIT)
+            brows = await workpeg.get_rows(self.bookings_table, limit=LIMIT)
+            have_t = [r["data"].get("name", "") for r in trows]
+            have_b = [(r["data"].get("tourist_name", "") or "") + "|" +
+                      (r["data"].get("visit_date", "") or "")[:10]
+                      for r in brows]
+            new_t = [r for r in self.demo_tourists()
+                     if r["data"]["name"] not in have_t]
+            new_b = [r for r in self.demo_bookings()
+                     if r["data"]["tourist_name"] + "|" +
+                     r["data"]["visit_date"][:10] not in have_b]
+            top_t = trows[0]["position"] if len(trows) > 0 else 0
+            top_b = brows[0]["position"] if len(brows) > 0 else 0
+            for i in range(len(new_t)):
+                new_t[i]["position"] = top_t + (i + 1) * 1000
+            for i in range(len(new_b)):
+                new_b[i]["position"] = top_b + (i + 1) * 1000
+            if len(new_t) > 0:
+                await workpeg.add_rows(self.tourists_table, new_t)
+            if len(new_b) > 0:
+                await workpeg.add_rows(self.bookings_table, new_b)
+            if len(new_b) == 0 and len(new_t) == 0:
+                toast("All the demo data is already here.", kind="info")
             else:
-                await workpeg.add_rows(self.tourists_table,
-                                       self.demo_tourists())
-                await workpeg.add_rows(self.bookings_table,
-                                       self.demo_bookings())
-                toast("Demo data added", kind="success")
+                toast(f"Added {len(new_b)} DEMO bookings", kind="success")
         except Exception as e:
             toast(e.message, kind="danger")
         self.demo_busy = False
@@ -583,8 +693,20 @@ class HomePage(App):
              "visited", True, False],
             ["Priya Nair", "Mount Kigali sunrise hike", 0, 5, 2, 30000,
              "no_show", False, False],
+            ["Chloe Martin", "Imigongo art workshop", -1, 8, 2, 50000,
+             "visited", True, False],
+            ["Aisha Njeri", "Kigali coffee cupping", 0, 8, 2, 24000,
+             "visited", True, False],
+            ["Noah Johnson", "Imigongo art workshop", 0, 10, 1, 25000,
+             "visited", False, False],
+            ["Wei Zhang", "Basket weaving class", 0, 20, 2, 20000,
+             "confirmed", False, False],
+            ["Priya Nair", "Nyamirambo food walk", 0, 26, 3, 45000,
+             "reserved", False, False],
             ["Emma Schulz", "Kigali coffee cupping", 1, 4, 2, 24000,
              "confirmed", True, False],
+            ["Sofie de Vries", "Mount Kigali sunrise hike", 1, 12, 2, 30000,
+             "confirmed", False, False],
             ["Liam O'Brien", "Nyamirambo food walk", 1, 9, 4, 60000,
              "reserved", False, False],
             ["Chloe Martin", "Basket weaving class", 1, 16, 1, 10000,
@@ -664,10 +786,16 @@ class HomePage(App):
             return Column(
                 Row(
                     Tag("Demo data", tone="warning"),
-                    Expanded(Text("These numbers come from the DEMO rows. "
-                                  "Your first real booking replaces them.",
-                                  variant="muted")),
-                    gap=8, align="center", visible=self.demo_only,
+                    Expanded(Text(self.demo_note, variant="muted")),
+                    gap=8, align="center", visible=self.demo_in_view,
+                ),
+                Row(
+                    Switch(checked=self.show_demo,
+                           on_change=self.set_show_demo,
+                           label="Show demo data"),
+                    Spacer(),
+                    self.topup_button(),
+                    gap=16, align="center", visible=self.can_show_demo,
                 ),
                 Wrap(
                     StatCard("world", "Requests this month",
@@ -677,11 +805,39 @@ class HomePage(App):
                     StatCard("calendar-question", "Past visits to update",
                              self.to_update,
                              "Still reserved after the visit date"),
-                    StatCard("cash", "Marked paid this month",
+                    StatCard("cash", "Earned this month",
                              self.paid_month,
                              f"{self.receipt_count} receipts issued; "
                              "the VibeKGL site takes no payment"),
                     spacing=16,
+                ),
+                Wrap(
+                    StatCard("coin", "Earned in total", self.earned_total,
+                             self.earned_detail),
+                    StatCard("calendar-dollar", "Expected from upcoming",
+                             self.expected, self.expected_detail),
+                    StatCard("receipt-refund", "Owed back", self.refunds,
+                             f"{self.refund_count} paid bookings cancelled"),
+                    spacing=16,
+                ),
+                Container(
+                    Row(
+                        Icon("sparkles", size=24),
+                        Expanded(Column(
+                            Text("Ask Workpeg AI about your earnings",
+                                 variant="heading"),
+                            Text("Turn on the Earnings report skill, then "
+                                 "ask: How much did I earn this month? "
+                                 "Which bookings are still unpaid? Workpeg "
+                                 "AI reads your bookings and shows its "
+                                 "working.", variant="caption"),
+                            gap=4,
+                        )),
+                        Button("Ask Workpeg AI", icon="sparkles",
+                               variant="outline-gray", on_click=self.open_ai),
+                        gap=16, align="center",
+                    ),
+                    variant="card", padding=24,
                 ),
                 Text(f"{self.refunds} owed back on {self.refund_count} "
                      "cancelled bookings that were paid.", tone="warning",
@@ -742,6 +898,34 @@ class HomePage(App):
                                              font="12px sans-serif",
                                              align="center")
                                   for b in self.status_bars],
+                                width=CHART_W, height=CHART_H,
+                            ),
+                            gap=8,
+                        ),
+                        variant="card", padding=24, width=CHART_CARD_W,
+                    ),
+                    Container(
+                        Column(
+                            Text("Revenue by experience", variant="heading"),
+                            Text("What each experience brought in: bookings "
+                                 "marked paid, refunds left out. The five "
+                                 "largest.", variant="caption"),
+                            Text("Nothing marked paid yet.", variant="muted",
+                                 visible=len(self.revenue_bars) == 0),
+                            Canvas(
+                                *[CanvasText(b["label"], x=0, y=b["ty"],
+                                             fill=AXIS,
+                                             font="12px sans-serif",
+                                             align="left")
+                                  for b in self.revenue_bars],
+                                *[Rect(x=0, y=b["by"], w=b["w"], h=16,
+                                       fill="#16a34a", radius=4)
+                                  for b in self.revenue_bars],
+                                *[CanvasText(b["value"], x=b["vx"],
+                                             y=b["vy"], fill=AXIS,
+                                             font="12px sans-serif",
+                                             align="left")
+                                  for b in self.revenue_bars],
                                 width=CHART_W, height=CHART_H,
                             ),
                             gap=8,
@@ -891,6 +1075,15 @@ class HomePage(App):
             ),
             on_submit=self.send_receipt,
         )
+
+    def topup_button(self):
+        if self.demo_busy:
+            return Button("Adding demo data...", variant="outline-gray",
+                          size="sm", disabled=True)
+        else:
+            return Button("Add missing demo bookings", variant="outline-gray",
+                          size="sm", icon="database-plus",
+                          on_click=self.add_demo)
 
     def demo_button(self):
         if self.demo_busy:
