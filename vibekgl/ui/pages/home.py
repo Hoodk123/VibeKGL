@@ -507,7 +507,7 @@ class HomePage(App):
         rows = []
         for i in range(len(people)):
             rows.append({
-                "data": {"name": people[i][0], "country": people[i][1],
+                "data": {"name": f"DEMO {people[i][0]}", "country": people[i][1],
                          "language": people[i][2], "email": "",
                          "phone": "", "notes": "DEMO"},
                 "position": (i + 1) * 1000,
@@ -575,7 +575,7 @@ class HomePage(App):
                 yy += 1
             rows.append({
                 "data": {
-                    "tourist_name": p[0], "experience": p[1],
+                    "tourist_name": f"DEMO {p[0]}", "experience": p[1],
                     "visit_date": f"{yy}-{mm:02d}-{p[3]:02d}T10:00:00",
                     "guests": p[4], "amount": p[5], "currency": "RWF",
                     "status": p[6], "paid": p[7], "refund_due": p[8],
@@ -709,8 +709,8 @@ class HomePage(App):
                         Text("Bookings from the public site, by the "
                              "reference the tourist was given. Check them "
                              "in when they arrive, so they can review the "
-                             "visit; issue the receipt once served, and it "
-                             "is emailed to them at once.",
+                             "visit; issue the receipt once served, and the "
+                             "public site emails it when email is set up.",
                              variant="caption"),
                         self.connect_hint(),
                         self.visits_table(),
@@ -725,7 +725,7 @@ class HomePage(App):
         if self.connected():
             return Row(
                 Icon("circle-check", size=16),
-                Text("Connected: receipts are emailed as you issue them.",
+                Text("Connected: receipts can be issued here.",
                      variant="muted"),
                 gap=8, align="center",
             )

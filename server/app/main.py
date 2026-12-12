@@ -148,7 +148,9 @@ def auth_finish(body: FinishBody, request: Request):
 
 @app.post("/api/v1/auth/dev-sign-in")
 def auth_dev(body: DevBody, request: Request):
-    if not security.allow(f"dev:{_client_ip(request)}", 10):
+    # X-Forwarded-For can be forged, so the per-IP limit alone does not stop
+    # guessing the dev code from many fake IPs: cap attempts across all IPs too.
+    if not security.allow(f"dev:{_client_ip(request)}", 10) or not security.allow("dev:all", 30):
         return problem(429, "slow-down", "Too many sign-in attempts.")
     try:
         if not SAFE_ID.match(body.business):
@@ -407,7 +409,10 @@ def public_places():
 class BookingIn(BaseModel):
     place_id: str = Field(max_length=64)
     tourist_name: str = Field(min_length=1, max_length=120)
-    email: str = Field("", max_length=200)
+    # One plain address or none (a phone is enough): no newlines or lists, which
+    # broke receipt emails or sent them to several people.
+    email: str = Field("", max_length=200,
+                       pattern=r"^([^@\s,;<>]+@[^@\s,;<>]+\.[A-Za-z]{2,})?$")
     phone: str = Field("", max_length=40)
     country: str = Field("", max_length=60)
     visit_date: str = Field(pattern=r"^\d{4}-\d{2}-\d{2}$")

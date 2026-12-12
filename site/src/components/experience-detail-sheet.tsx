@@ -1,3 +1,4 @@
+import { useState } from 'react'
 import { Bookmark, CalendarDays, ExternalLink, Languages, MapPin, Navigation, Phone, Star } from 'lucide-react'
 import { CategoryTile } from '@/components/category-tile'
 import { Button } from '@/components/ui/button'
@@ -44,6 +45,7 @@ export function ExperienceDetailSheet({
   distanceLabel = null,
   onRoute,
 }: ExperienceDetailSheetProps) {
+  const [failedPhoto, setFailedPhoto] = useState('')
   const relatedBookings = experience
     ? bookings.filter((booking) => booking.placeId === experience.id)
     : []
@@ -61,8 +63,9 @@ export function ExperienceDetailSheet({
             </SheetHeader>
 
             <div className="detail-photo-wrap">
-              {experience.photos[0] ? (
+              {experience.photos[0] && failedPhoto !== experience.photos[0] ? (
                 <img
+                  onError={() => setFailedPhoto(experience.photos[0])}
                   src={experience.photos[0]}
                   alt={`${experience.title}, photo shared by the host.`}
                   referrerPolicy="no-referrer"

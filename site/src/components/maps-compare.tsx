@@ -19,7 +19,7 @@ const rows = [
   {
     topic: 'After you find it',
     google: 'Call, message or turn up; booking happens somewhere else.',
-    ours: 'Request a visit and pay with MoMo here; saved on your device.',
+    ours: 'Request a visit and pay the host with MoMo; saved on your device.',
   },
   {
     topic: 'What you learn',

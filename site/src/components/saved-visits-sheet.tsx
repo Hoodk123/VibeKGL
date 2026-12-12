@@ -106,6 +106,7 @@ export function SavedVisitsSheet({
   onExplore,
 }: SavedVisitsSheetProps) {
   const dialogRef = useRef<HTMLDialogElement>(null)
+  const [failedPhotos, setFailedPhotos] = useState<Set<string>>(() => new Set())
   const [closing, setClosing] = useState(false)
   const [dragOffset, setDragOffset] = useState(0)
   const [dragging, setDragging] = useState(false)
@@ -274,8 +275,9 @@ export function SavedVisitsSheet({
                         onClick={() => onSelect(place.id)}
                       >
                         <div className="saved-photo-wrap">
-                          {place.photos[0] ? (
+                          {place.photos[0] && !failedPhotos.has(place.photos[0]) ? (
                             <img
+                              onError={() => setFailedPhotos((s) => new Set(s).add(place.photos[0]))}
                               src={place.photos[0]}
                               alt={`${place.title}, photo shared by the host.`}
                               loading="lazy"

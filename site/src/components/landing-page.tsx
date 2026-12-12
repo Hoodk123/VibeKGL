@@ -167,8 +167,8 @@ const plans = [
       'Places published to the public map',
       'Bookings straight into your Workpeg tables',
       'Check-in with a review QR code',
-      'Numbered receipts emailed by reference',
-      'Verified reviews and a live dashboard',
+      'Numbered receipts, sent by email',
+      'Verified reviews and a dashboard',
       'Your team, roles and Workpeg AI on your data',
       'No commission on your sales',
     ],
@@ -308,6 +308,7 @@ function HeroVisual({ heroPlace }: { heroPlace: Place | null }) {
 }
 
 function FeaturedHosts({ places, loadState }: { places: Place[]; loadState: LoadState }) {
+  const [failedPhotos, setFailedPhotos] = useState<Set<string>>(() => new Set())
   const featured = useMemo(
     () =>
       [...places]
@@ -352,8 +353,9 @@ function FeaturedHosts({ places, loadState }: { places: Place[]; loadState: Load
           >
             <HostCardFrame>
             <div className="landing-host-photo">
-              {place.photos[0] ? (
+              {place.photos[0] && !failedPhotos.has(place.photos[0]) ? (
                 <img
+                  onError={() => setFailedPhotos((s) => new Set(s).add(place.photos[0]))}
                   src={place.photos[0]}
                   alt={`${place.title}, photo shared by the host.`}
                   loading="lazy"

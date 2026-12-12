@@ -433,6 +433,12 @@ def remember_delivery(delivery: str, ttl: int = 600) -> bool:
         return True
 
 
+def forget_delivery(delivery: str) -> None:
+    """Let Workpeg retry a delivery we could not finish handling."""
+    with _lock:
+        _run("DELETE FROM deliveries WHERE delivery = ?", (delivery,))
+
+
 def inbound_key(grant: str):
     return _run("SELECT * FROM inbound_keys WHERE grant_id = ?", (grant,)).fetchone()
 

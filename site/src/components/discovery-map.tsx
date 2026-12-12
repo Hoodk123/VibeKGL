@@ -73,8 +73,13 @@ export function DiscoveryMap({
   const elementsRef = useRef(new Map<string, HTMLElement>())
   const popupRef = useRef<mapboxgl.Popup | null>(null)
   const userMarkerRef = useRef<mapboxgl.Marker | null>(null)
+  /** False until the places have been framed once, so the first framing can jump. */
+  const hasFramedRef = useRef(false)
   // Markers are plain DOM, so each pin clones its category icon from these React-rendered SVGs.
   const iconTemplatesRef = useRef<HTMLDivElement>(null)
+  /** The map object exists: camera moves and DOM markers work. */
+  const [cameraReady, setCameraReady] = useState(false)
+  /** The style has loaded: sources and layers (the route line) can be added. */
   const [mapReady, setMapReady] = useState(false)
   const [mapError, setMapError] = useState(MAPBOX_TOKEN === '')
   const [mapRetryCount, setMapRetryCount] = useState(0)
@@ -110,6 +115,8 @@ export function DiscoveryMap({
             lightPreset: 'day',
             showPointOfInterestLabels: false,
             showTransitLabels: false,
+            // 3D buildings and trees make Standard heavy on phones; a flat map is enough here.
+            show3dObjects: false,
           },
         },
         center: KIGALI,
@@ -123,6 +130,9 @@ export function DiscoveryMap({
     }
 
     mapRef.current = map
+    // The camera and DOM pins work before the style finishes loading, so pins
+    // and framing need not wait for the (slow, on phones) full style.
+    queueMicrotask(() => setCameraReady(true))
     const handleLoad = () => {
       map.addSource(ROUTE_SOURCE, {
         type: 'geojson',
@@ -181,6 +191,8 @@ export function DiscoveryMap({
       userMarkerRef.current = null
       map.remove()
       mapRef.current = null
+      setCameraReady(false)
+      hasFramedRef.current = false
     }
   }, [mapRetryCount, reportMapError])
 
@@ -188,15 +200,24 @@ export function DiscoveryMap({
   const paddingKey = `${padding.top},${padding.right},${padding.bottom},${padding.left}`
   useEffect(() => {
     const map = mapRef.current
-    if (!map || !mapReady) return
-    map.easeTo({ padding: latest.current.padding, duration: 350 })
-  }, [mapReady, paddingKey])
+    if (!map || !cameraReady) return
+    const apply = () => map.easeTo({ padding: latest.current.padding, duration: 350 })
+    // Never cut a camera move short (framing places, a route, a flight to a
+    // pin): that left the map half-zoomed. Shift the padding once it settles.
+    if (map.isMoving()) {
+      map.once('moveend', apply)
+      return () => {
+        map.off('moveend', apply)
+      }
+    }
+    apply()
+  }, [cameraReady, paddingKey])
 
   // Frame the places whenever the filtered set changes.
   useEffect(() => {
     const map = mapRef.current
     const experiences = latest.current.experiences
-    if (!map || !mapReady || experiences.length === 0) return
+    if (!map || !cameraReady || experiences.length === 0) return
 
     const frame = requestAnimationFrame(() => {
       if (map.getContainer().clientWidth === 0) return
@@ -206,11 +227,13 @@ export function DiscoveryMap({
       map.fitBounds(bounds, {
         padding: addPadding(latest.current.padding, 56),
         maxZoom: 15,
-        duration: 600,
+        // The first framing jumps straight there: no slow zoom from all of Kigali.
+        duration: hasFramedRef.current ? 600 : 0,
       })
+      hasFramedRef.current = true
     })
     return () => cancelAnimationFrame(frame)
-  }, [placesKey, mapReady])
+  }, [placesKey, cameraReady])
 
   // The hover card: one popup, moved to whichever place is hovered (pin or list).
   const showPopup = useCallback((place: Place | null) => {
@@ -291,7 +314,7 @@ export function DiscoveryMap({
   // Build markers when the places change or the camera settles (for clustering).
   useEffect(() => {
     const map = mapRef.current
-    if (!map || !mapReady) return
+    if (!map || !cameraReady) return
 
     const clearMarkers = () => {
       markersRef.current.forEach((marker) => marker.remove())
@@ -404,7 +427,7 @@ export function DiscoveryMap({
       map.off('moveend', renderMarkers)
       clearMarkers()
     }
-  }, [placesKey, mapReady])
+  }, [placesKey, cameraReady])
 
   // Highlight state lives on the existing elements: no rebuild on hover.
   useEffect(() => {
@@ -427,7 +450,7 @@ export function DiscoveryMap({
   // The visitor's own dot.
   useEffect(() => {
     const map = mapRef.current
-    if (!map || !mapReady) return
+    if (!map || !cameraReady) return
     if (!userPosition) {
       userMarkerRef.current?.remove()
       userMarkerRef.current = null
@@ -454,23 +477,23 @@ export function DiscoveryMap({
         ? 'Sample start point, Kigali city centre'
         : `Your location, accurate to about ${Math.round(userPosition.accuracy)} metres`,
     )
-  }, [mapReady, userPosition])
+  }, [cameraReady, userPosition])
 
   // "My location": fly there once a position exists for this press.
   const handledLocateRef = useRef(0)
   useEffect(() => {
     const map = mapRef.current
-    if (!map || !mapReady || !userPosition || locateNonce === handledLocateRef.current) return
+    if (!map || !cameraReady || !userPosition || locateNonce === handledLocateRef.current) return
     handledLocateRef.current = locateNonce
     map.flyTo({ center: toLngLat(userPosition.coordinates), zoom: Math.max(map.getZoom(), 15), duration: 900 })
-  }, [locateNonce, mapReady, userPosition])
+  }, [locateNonce, cameraReady, userPosition])
 
   // Follow mode keeps the visitor centred while they move.
   useEffect(() => {
     const map = mapRef.current
-    if (!map || !mapReady || !follow || !userPosition) return
+    if (!map || !cameraReady || !follow || !userPosition) return
     map.easeTo({ center: toLngLat(userPosition.coordinates), duration: 700 })
-  }, [follow, mapReady, userPosition])
+  }, [follow, cameraReady, userPosition])
 
   // Draw the route, and frame it the first time it arrives for a destination.
   const fittedRouteRef = useRef<string | null>(null)

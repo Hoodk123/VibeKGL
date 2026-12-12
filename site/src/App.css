@@ -2469,6 +2469,43 @@ textarea {
   font-variant-numeric: tabular-nums;
 }
 
+.route-panel-nostart {
+  display: grid;
+  gap: 0.5rem;
+}
+
+.route-panel-nostart .route-panel-status {
+  line-height: 1.4;
+}
+
+.route-panel-nostart-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.4rem;
+}
+
+.route-panel-nostart-actions button {
+  background: #fff;
+  border: 1px solid #e5e2dc;
+  border-radius: 999px;
+  color: #1c1917;
+  cursor: pointer;
+  font-size: 0.76rem;
+  font-weight: 600;
+  min-height: 2.25rem;
+  padding: 0 0.8rem;
+}
+
+.route-panel-nostart-actions button.is-primary {
+  background: #15803d;
+  border-color: #15803d;
+  color: #fff;
+}
+
+.route-panel-nostart-actions button.is-primary:hover {
+  background: #116b32;
+}
+
 .route-panel-actions {
   display: flex;
   flex-wrap: wrap;

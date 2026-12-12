@@ -141,9 +141,12 @@ function LocationBar({
 }
 
 function PlacePhoto({ place, className }: { place: Place; className?: string }) {
-  if (!place.photos[0]) return <CategoryTile place={place} />
+  // A host's photo link can die; fall back to the category tile, not a broken image.
+  const [failedSrc, setFailedSrc] = useState('')
+  if (!place.photos[0] || failedSrc === place.photos[0]) return <CategoryTile place={place} />
   return (
     <img
+      onError={() => setFailedSrc(place.photos[0])}
       src={place.photos[0]}
       alt={`${place.title}, photo shared by the host.`}
       className={className}
@@ -491,10 +494,13 @@ function App() {
               straightMeters={distances.get(routeTarget.id) ?? null}
               isSample={location.source === 'sample'}
               locating={location.status === 'locating'}
+              locationStatus={location.status}
               follow={follow}
               onModeChange={setTravelMode}
               onFollowChange={setFollow}
               onEnd={handleEndRoute}
+              onRetryLocation={location.start}
+              onUseSample={location.useSample}
             />
           )}
 

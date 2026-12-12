@@ -7,6 +7,7 @@ os.environ.update({
     "VIBEKGL_SITE_ORIGINS": "http://localhost:5173",
     "VIBEKGL_DEV_SIGNIN_CODE": "letmein",
     "WORKPEG_REDIRECT_URI": "https://example.test/api/v1/auth/callback",
+    "WORKPEG_CLIENT_SECRET": "test-client-secret",
 })
 
 from fastapi.testclient import TestClient  # noqa: E402
@@ -101,6 +102,12 @@ def test_start_not_configured(monkeypatch):
     assert c.get("/api/v1/auth/methods", headers=PEG).json()["workpeg"] is False
 
 
+def test_workpeg_hidden_without_client_secret(monkeypatch):
+    # The redirect URI alone (always in render.yaml) must not offer a button that fails.
+    monkeypatch.delenv("WORKPEG_CLIENT_SECRET")
+    assert c.get("/api/v1/auth/methods", headers=PEG).json() == {"workpeg": False, "dev": True}
+
+
 def test_start_needs_business():
     r = c.post("/api/v1/auth/start", json={}, headers=PEG)
     assert r.status_code == 422
@@ -175,3 +182,25 @@ def test_health_names_the_store():
     for path in ("/healthz", "/api/v1/health"):
         body = c.get(path).json()
         assert body["ok"] is True and body["storage"] in ("sqlite", "postgres")
+
+
+def test_dev_signin_capped_across_forged_ips():
+    from app import security
+    security._hits.clear()
+    codes = [c.post("/api/v1/auth/dev-sign-in", json={"code": "wrong", "business": "biz1"},
+                    headers={**PEG, "X-Forwarded-For": f"10.0.0.{i}"}).status_code
+             for i in range(40)]
+    assert codes.count(429) >= 10
+    security._hits.clear()
+
+
+def test_booking_email_must_be_one_address():
+    from app import security
+    security._hits.clear()
+    base = {"place_id": "nowhere", "tourist_name": "Ama", "visit_date": "2026-12-24", "guests": 1}
+    site = {"Origin": "http://localhost:5173"}
+    for bad in ["x", "a@b.com, c@d.com", "a@b.com\nBcc: c@d.com"]:
+        r = c.post("/api/v1/public/bookings", json={**base, "email": bad},
+                   headers={**site, "Idempotency-Key": uuid.uuid4().hex})
+        assert r.status_code == 422, bad
+    security._hits.clear()
