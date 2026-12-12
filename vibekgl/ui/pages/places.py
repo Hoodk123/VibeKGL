@@ -56,7 +56,8 @@ class PlacesPage(App):
             await self.upgrade_table()
 
     async def upgrade_table(self):
-        """Tables made before the public photo links get those columns,
+        """Tables made before the public photo links or the public phone
+        get those columns,
         tables made before the business types get the Supermarket and
         Market choices (appended; existing choices and rows are untouched),
         and the permission moves to 760 (staff read and write, guests
@@ -79,6 +80,14 @@ class PlacesPage(App):
                                  "name": "Public photo link 3",
                                  "type": "text", "position": 17000})
                 await workpeg.update_table(self.table, {"columns": new_cols})
+                cols = new_cols
+            if not any(c for c in cols if c.get("id", "") == "phone"):
+                # Appended only: existing columns and rows are untouched.
+                with_phone = [c for c in cols]
+                with_phone.append({"id": "phone", "name": "Public phone",
+                                   "type": "text", "position": 9500})
+                await workpeg.update_table(self.table,
+                                           {"columns": with_phone})
             if f"{t.get('permission', '')}" != "760":
                 try:
                     await workpeg.update_table(self.table,
@@ -225,6 +234,8 @@ class PlacesPage(App):
                      "type": "text", "position": 8000},
                     {"id": "momo_pay_code", "name": "MoMo Pay code",
                      "type": "text", "position": 9000},
+                    {"id": "phone", "name": "Public phone", "type": "text",
+                     "position": 9500},
                     {"id": "languages", "name": "Languages", "type": "text",
                      "position": 10000},
                     {"id": "photo_1", "name": "Photo 1", "type": "file",

@@ -233,6 +233,7 @@ class SyncPage(App):
                         "languages": (d.get("languages", "") or "")[:120],
                         "momo_pay_code": (d.get("momo_pay_code", "")
                                           or "")[:20],
+                        "phone": (d.get("phone", "") or "")[:20],
                         "photos": photos,
                     })
                 got = await http.put(API + "/peg/places", {"places": out},

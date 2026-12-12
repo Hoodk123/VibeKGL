@@ -2939,3 +2939,24 @@ textarea {
   color: #15803d;
   font-weight: 600;
 }
+
+/* Call the host: the host's public phone */
+.detail-call-host {
+  align-items: center;
+  border: 1px solid #1c1917;
+  border-radius: 999px;
+  color: #1c1917;
+  display: inline-flex;
+  font-size: 0.9rem;
+  font-weight: 600;
+  gap: 0.45rem;
+  min-height: 44px;
+  padding: 0 1.1rem;
+  text-decoration: none;
+  width: fit-content;
+}
+
+.detail-call-host:focus-visible {
+  outline: 2px solid #15803d;
+  outline-offset: 2px;
+}

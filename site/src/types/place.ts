@@ -20,6 +20,8 @@ export interface ApiPlace {
   meeting_point: string
   languages: string
   momo_pay_code: string
+  /** The host's public phone, + and digits, or "". */
+  phone?: string
   photos: string[]
   rating: number | null
   /** Reviews from tourists the host checked in. */
@@ -47,6 +49,7 @@ export interface Place {
   meetingPoint: string
   languages: string[]
   hasMomo: boolean
+  phone: string
   photos: string[]
   rating: number | null
   reviewCount: number

@@ -315,6 +315,23 @@ def business_booking(business: str, reference: str):
     return b if r and r["business"] == business else None
 
 
+def restore_booking(business: str, bid: str, place_id: str, data: dict) -> bool:
+    """Put back a booking the host's Workpeg table still holds but this store
+    no longer does (bookings collected before 12 Dec 2026 were deleted on
+    collect). True when the booking is this business's afterwards; False
+    when the id belongs to another business."""
+    with _lock:
+        found = _run("SELECT business FROM bookings WHERE id = ?", (bid,)).fetchone()
+        if found:
+            return found["business"] == business
+        now = time.time()
+        _run("INSERT INTO bookings (id, business, place_id, data, idempotency_key,"
+             " created_at, delivered_at, delivered_via) VALUES (?,?,?,?,?,?,?,?)",
+             (bid, business, place_id, json.dumps(data), f"restore:{bid}", now, now,
+              "restore"))
+        return True
+
+
 def check_in(business: str, reference: str):
     """The host says the tourist came. Returns when, or None if not theirs."""
     b = business_booking(business, reference)

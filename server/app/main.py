@@ -167,6 +167,7 @@ def auth_callback():
 # ============================================================ peg routes
 SAFE_ID = re.compile(r"^[A-Za-z0-9_-]{1,64}$")
 MOMO = re.compile(r"^\d{4,10}$")
+PHONE = re.compile(r"^\+?\d{7,15}$")
 
 
 class PlaceIn(BaseModel):
@@ -181,6 +182,7 @@ class PlaceIn(BaseModel):
     meeting_point: str = Field("", max_length=160)
     languages: str = Field("", max_length=120)
     momo_pay_code: str = Field("", max_length=20)
+    phone: str = Field("", max_length=20)
     photos: list[str] = Field(default_factory=list, max_length=3)
     rating: Optional[float] = Field(None, ge=0, le=5)
 
@@ -203,7 +205,11 @@ def publish_places(body: PlacesBody, authorization: Optional[str] = Header(None)
         # never shown to tourists as a code to dial.
         momo = p.momo_pay_code.strip()
         momo = momo if MOMO.match(momo) else ""
-        clean.append({**p.model_dump(), "photos": photos, "momo_pay_code": momo})
+        # A public phone is + and 7 to 15 digits (spaces dropped), or nothing.
+        phone = "".join(p.phone.split())
+        phone = phone if PHONE.match(phone) else ""
+        clean.append({**p.model_dump(), "photos": photos, "momo_pay_code": momo,
+                      "phone": phone})
     n = store.replace_places(who[0], clean)
     return {"published": n}
 
@@ -296,6 +302,40 @@ def issue_receipt(body: ReceiptIn, request: Request, authorization: Optional[str
 
 class RefIn(BaseModel):
     reference: str = Field(pattern=r"^[A-Fa-f0-9]{8}$")
+
+
+class RestoreIn(BaseModel):
+    booking_id: str = Field(pattern=r"^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$")
+    tourist_name: str = Field(min_length=1, max_length=120)
+    experience: str = Field("", max_length=120)
+    visit_date: str = Field(pattern=r"^\d{4}-\d{2}-\d{2}$")
+    guests: int = Field(1, ge=1, le=30)
+    notes: str = Field("", max_length=2000)
+
+
+EMAIL_IN_TEXT = re.compile(r"[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}")
+
+
+@app.post("/api/v1/peg/bookings/restore")
+def restore_booking(body: RestoreIn, authorization: Optional[str] = Header(None)):
+    """The peg sends back a public-site booking from its own Workpeg table, so
+    check-in and receipts work for bookings this store no longer holds. The
+    tourist's email is read from the row's notes, where Collect wrote it."""
+    who = _peg(authorization)
+    if not who:
+        return problem(401, "token-invalid", "Sign in again.")
+    business = who[0]
+    place = next((p for p in store.list_places()
+                  if p["business"] == business and p.get("name") == body.experience), None)
+    found = EMAIL_IN_TEXT.search(body.notes)
+    data = {"tourist_name": body.tourist_name, "experience": body.experience,
+            "visit_date": body.visit_date, "guests": body.guests,
+            "email": found.group(0) if found else "", "phone": "", "country": "",
+            "notes": ""}
+    if not store.restore_booking(business, body.booking_id,
+                                 place["id"] if place else "", data):
+        return problem(409, "not-yours", "That booking belongs to another business.")
+    return {"restored": True, "reference": body.booking_id[:8].upper()}
 
 
 @app.post("/api/v1/peg/checkins")

@@ -59,6 +59,7 @@ function toPlace(raw: ApiPlace): Place | null {
       .map((item) => item.trim())
       .filter((item) => item !== ''),
     hasMomo: (raw.momo_pay_code ?? '') !== '',
+    phone: /^\+?\d{7,15}$/.test(raw.phone ?? '') ? (raw.phone as string) : '',
     photos: (raw.photos ?? []).filter((url) => url.startsWith('https://')),
     rating: typeof raw.rating === 'number' ? raw.rating : null,
     reviewCount: typeof raw.review_count === 'number' ? raw.review_count : 0,
