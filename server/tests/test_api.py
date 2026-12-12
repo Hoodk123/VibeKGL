@@ -7,6 +7,7 @@ os.environ.update({
     "VIBEKGL_SITE_ORIGINS": "http://localhost:5173",
     "VIBEKGL_DEV_SIGNIN_CODE": "letmein",
     "WORKPEG_REDIRECT_URI": "https://example.test/api/v1/auth/callback",
+    "WORKPEG_CLIENT_SECRET": "test-client-secret",
 })
 
 from fastapi.testclient import TestClient  # noqa: E402
@@ -99,6 +100,12 @@ def test_start_not_configured(monkeypatch):
     assert r.status_code == 503
     assert r.json()["code"] == "sign-in-not-configured"
     assert c.get("/api/v1/auth/methods", headers=PEG).json()["workpeg"] is False
+
+
+def test_workpeg_hidden_without_client_secret(monkeypatch):
+    # The redirect URI alone (always in render.yaml) must not offer a button that fails.
+    monkeypatch.delenv("WORKPEG_CLIENT_SECRET")
+    assert c.get("/api/v1/auth/methods", headers=PEG).json() == {"workpeg": False, "dev": True}
 
 
 def test_start_needs_business():

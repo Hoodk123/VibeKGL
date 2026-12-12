@@ -53,7 +53,7 @@ def read_token(token: str):
 
 # --------------------------------------------------------------- sign-in
 class NotConfigured(Exception):
-    """Sign in with Workpeg has no redirect URI on this server yet."""
+    """Sign in with Workpeg is not set up on this server yet."""
 
 
 class WorkpegRefused(Exception):
@@ -61,7 +61,12 @@ class WorkpegRefused(Exception):
 
 
 def workpeg_configured() -> bool:
-    return bool(os.environ.get("WORKPEG_REDIRECT_URI", "").strip())
+    """Offer Sign in with Workpeg only once Workpeg has issued our client secret.
+
+    The redirect URI is always set in render.yaml, so it alone would show the
+    button before Workpeg registers the client, and every click would fail."""
+    return bool(os.environ.get("WORKPEG_REDIRECT_URI", "").strip()
+                and os.environ.get("WORKPEG_CLIENT_SECRET", "").strip())
 
 
 def dev_enabled() -> bool:
