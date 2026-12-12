@@ -84,6 +84,7 @@ const businessTypes: BusinessType[] = [
     categories: ['Supermarket'],
     icon: ShoppingCart,
     tone: 'is-supermarket',
+    photo: { file: 'supermarket.webp', width: 800, height: 500, alt: 'A supermarket aisle' },
   },
   {
     title: 'Local markets',
@@ -99,6 +100,7 @@ const businessTypes: BusinessType[] = [
     categories: ['Artisan', 'Culture', 'Nature', 'Guide'],
     icon: Shapes,
     tone: 'is-other',
+    photo: { file: 'local-crafts.webp', width: 800, height: 500, alt: 'A market stall of paintings and woven baskets' },
   },
 ]
 
