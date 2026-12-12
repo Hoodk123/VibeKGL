@@ -7,11 +7,11 @@ and neighborhood stories.
 ## What it is
 
 The tourist side of VibeKGL: a map and list of places hosts published from
-their Workpeg peg, booking requests with a reference, live booking status,
+their Workpeg peg, booking requests with a reference, booking status (saved / with the host),
 and reviews of visits the host checked in. See the root README for the
 whole workflow and what is live, waiting on settings, or future.
 
-Places, ratings and bookings are real data from the VibeKGL API.
+Places, ratings and bookings come from the VibeKGL API, as hosts published them.
 
 ## Run the site locally
 
