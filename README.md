@@ -109,6 +109,8 @@ Server tests: `cd server && python -m pytest`.
 
 - **AI assistance:** large parts of the code, tests and documentation were
   written with Claude Code (Anthropic), directed and reviewed by the team.
+- **Earlier mockup:** the public site started from our own mockup MVP
+  (branch `mockup`), built before the hackathon.
 - **Workpeg SDK starter:** `vibekgl/` began from `workpeg project create`
   (Scaffold, starter pages, `AGENTS.md`, `function/`).
 - **React Bits:** `site/src/components/fx/*` are copied from React Bits
