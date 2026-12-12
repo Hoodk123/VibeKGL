@@ -582,9 +582,6 @@ class HomePage(App):
         self.show_demo = value
         self.compute(self.rows_seen)
 
-    def open_ai(self):
-        navigate(biz_url("/chats"))
-
     async def retry(self):
         self.loading = True
         await self.load()
@@ -802,46 +799,21 @@ class HomePage(App):
                              self.requests_month, self.requests_detail),
                     StatCard("calendar-event", "Upcoming visits",
                              self.upcoming, self.upcoming_detail),
-                    StatCard("calendar-question", "Past visits to update",
-                             self.to_update,
-                             "Still reserved after the visit date"),
                     StatCard("cash", "Earned this month",
                              self.paid_month,
                              f"{self.receipt_count} receipts issued; "
                              "the VibeKGL site takes no payment"),
+                    StatCard("coin", "Earned in total", self.earned_total,
+                             self.earned_detail),
                     spacing=16,
                 ),
                 Wrap(
-                    StatCard("coin", "Earned in total", self.earned_total,
-                             self.earned_detail),
                     StatCard("calendar-dollar", "Expected from upcoming",
                              self.expected, self.expected_detail),
                     StatCard("receipt-refund", "Owed back", self.refunds,
                              f"{self.refund_count} paid bookings cancelled"),
                     spacing=16,
                 ),
-                Container(
-                    Row(
-                        Icon("sparkles", size=24),
-                        Expanded(Column(
-                            Text("Ask Workpeg AI about your earnings",
-                                 variant="heading"),
-                            Text("Turn on the Earnings report skill, then "
-                                 "ask: How much did I earn this month? "
-                                 "Which bookings are still unpaid? Workpeg "
-                                 "AI reads your bookings and shows its "
-                                 "working.", variant="caption"),
-                            gap=4,
-                        )),
-                        Button("Ask Workpeg AI", icon="sparkles",
-                               variant="outline-gray", on_click=self.open_ai),
-                        gap=16, align="center",
-                    ),
-                    variant="card", padding=24,
-                ),
-                Text(f"{self.refunds} owed back on {self.refund_count} "
-                     "cancelled bookings that were paid.", tone="warning",
-                     visible=self.refund_count > 0),
                 Text(f"Numbers cover the latest {self.booking_count} "
                      "bookings.", variant="caption", visible=self.windowed),
                 Text(f"{self.demo_left_out} DEMO bookings are left out of "
