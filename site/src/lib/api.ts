@@ -61,6 +61,7 @@ function toPlace(raw: ApiPlace): Place | null {
     hasMomo: (raw.momo_pay_code ?? '') !== '',
     photos: (raw.photos ?? []).filter((url) => url.startsWith('https://')),
     rating: typeof raw.rating === 'number' ? raw.rating : null,
+    reviewCount: typeof raw.review_count === 'number' ? raw.review_count : 0,
   }
 }
 
@@ -93,7 +94,57 @@ export interface BookingRequest {
 export interface BookingResponse {
   status: string
   reference?: string
+  /** True when the request went straight into the host's Workpeg bookings. */
+  delivered?: boolean
   pay_with_momo?: string
+}
+
+export interface BookingStatus {
+  reference: string
+  experience?: string
+  visit_date?: string
+  /** The host has it in their bookings (live, or collected by the host). */
+  with_host: boolean
+  delivered_via: 'live' | 'collect' | null
+  /** The host checked the tourist in, so they may review the visit. */
+  checked_in: boolean
+  reviewed: boolean
+}
+
+export interface ReviewRequest {
+  rating: number
+  comment: string
+  recommend: boolean
+}
+
+/** A review of a visit the host checked in. Throws ApiError with the API's words. */
+export async function postReview(reference: string, body: ReviewRequest): Promise<void> {
+  requireApi()
+  let response: Response
+  try {
+    response = await fetch(`${API_URL}/public/bookings/${encodeURIComponent(reference)}/review`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(body),
+    })
+  } catch {
+    throw new ApiError(0, 'The VibeKGL API did not answer. Check your connection and try again.')
+  }
+  if (!response.ok) throw new ApiError(response.status, await problemTitle(response))
+}
+
+/** Whether the host has a request yet. A 404 means the request expired. */
+export async function fetchBookingStatus(
+  reference: string,
+  signal?: AbortSignal,
+): Promise<BookingStatus | null> {
+  requireApi()
+  const response = await fetch(`${API_URL}/public/bookings/${encodeURIComponent(reference)}`, {
+    signal,
+  })
+  if (response.status === 404) return null
+  if (!response.ok) throw new ApiError(response.status, await problemTitle(response))
+  return (await response.json()) as BookingStatus
 }
 
 export async function postBooking(

@@ -12,6 +12,9 @@ import {
   Store,
   UsersRound,
   UtensilsCrossed,
+  Wallet,
+  ShieldCheck,
+  Receipt,
   type LucideIcon,
 } from 'lucide-react'
 import { CategoryTile } from '@/components/category-tile'
@@ -576,6 +579,40 @@ export function LandingPage({ places, loadState }: { places: Place[]; loadState:
             <ArrowUpRight aria-hidden="true" size={16} />
           </a>
         </div>
+      </section>
+
+      <section className="landing-section" id="pricing" tabIndex={-1} aria-labelledby="pricing-title">
+        <div className="landing-section-heading">
+          <h2 id="pricing-title">How VibeKGL makes money</h2>
+          <p className="landing-section-note">Planned pricing. The pilot is free.</p>
+        </div>
+        <ul className="landing-points">
+          <li>
+            <Wallet aria-hidden="true" size={20} />
+            <h3>Free for visitors</h3>
+            <p>
+              No booking fee. You pay the host directly with MTN MoMo, quoting your reference.
+              VibeKGL never holds your money.
+            </p>
+          </li>
+          <li>
+            <Receipt aria-hidden="true" size={20} />
+            <h3>A flat monthly plan for businesses</h3>
+            <p>
+              The first month is free for pilot businesses in Kigali. After that, a flat
+              subscription (planned at RWF 10,000 a month) covers bookings, check-in, emailed
+              receipts and the dashboard. No commission on your sales.
+            </p>
+          </li>
+          <li>
+            <ShieldCheck aria-hidden="true" size={20} />
+            <h3>Ratings that cannot be bought</h3>
+            <p>
+              Only visitors a business checked in can review it, once per visit. Paying for VibeKGL
+              never changes a rating or the order places appear in.
+            </p>
+          </li>
+        </ul>
       </section>
 
       <footer className="landing-footer">

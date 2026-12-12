@@ -1,7 +1,7 @@
 import { useSyncExternalStore, type MouseEvent } from 'react'
 
 /** A tiny History API router: the site has three pages, so no router library. */
-export type Route = 'landing' | 'explore' | 'saved'
+export type Route = 'landing' | 'explore' | 'saved' | 'review'
 
 const NAVIGATE_EVENT = 'vibekgl:navigate'
 
@@ -22,6 +22,7 @@ export function routeFromPath(pathname: string): Route {
   const path = pathname.replace(/\/+$/, '')
   if (path === '/explore') return 'explore'
   if (path === '/saved') return 'saved'
+  if (/^\/review\/[A-Fa-f0-9]{8}$/.test(path)) return 'review'
   return 'landing'
 }
 
@@ -29,7 +30,12 @@ export function routeFromPath(pathname: string): Route {
 export function useLocation() {
   const key = useSyncExternalStore(subscribe, getLocationKey, getLocationKey)
   const url = new URL(key, window.location.origin)
-  return { route: routeFromPath(url.pathname), params: url.searchParams }
+  return {
+    route: routeFromPath(url.pathname),
+    params: url.searchParams,
+    /** The booking reference on /review/<reference>, upper case. */
+    reference: url.pathname.replace(/\/+$/, '').split('/')[2]?.toUpperCase() ?? '',
+  }
 }
 
 export function navigate(to: string, { replace = false } = {}) {

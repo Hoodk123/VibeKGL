@@ -22,6 +22,8 @@ export interface ApiPlace {
   momo_pay_code: string
   photos: string[]
   rating: number | null
+  /** Reviews from tourists the host checked in. */
+  review_count?: number
 }
 
 export type PlaceCategory =
@@ -47,6 +49,7 @@ export interface Place {
   hasMomo: boolean
   photos: string[]
   rating: number | null
+  reviewCount: number
 }
 
 /** A booking request the API accepted, kept on this device for Saved visits. */

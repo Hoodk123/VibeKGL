@@ -1,6 +1,9 @@
 import { useEffect, useRef, useState, type PointerEvent as ReactPointerEvent } from 'react'
 import { Bookmark, X } from 'lucide-react'
 import { CategoryTile } from '@/components/category-tile'
+import { ReviewForm } from '@/components/review-form'
+import { fetchBookingStatus, type BookingStatus } from '@/lib/api'
+import { isMomoCode, momoDialHref, momoUssd } from '@/lib/momo'
 import { formatDistance } from '@/lib/geo'
 import type { BookingRecord, Place } from '@/types/place'
 
@@ -28,6 +31,60 @@ function formatVisitDate(visitDate: string) {
   if (!year || !month || !day) return visitDate
   return new Intl.DateTimeFormat('en', { dateStyle: 'medium', timeZone: 'UTC' }).format(
     new Date(Date.UTC(year, month - 1, day)),
+  )
+}
+
+function statusLabel(status: BookingStatus | null | undefined) {
+  if (status === undefined) return 'Request sent · checking…'
+  if (status === null) return 'Request sent'
+  if (status.reviewed) return 'Visited · thank you for your review'
+  if (status.checked_in) return 'Visited · checked in by the host'
+  if (status.with_host) return 'With the host · awaiting their confirmation'
+  return 'Request sent · the host has not picked it up yet'
+}
+
+/** One saved booking: its live status from the API (asked each time the
+ *  sheet opens), MoMo payment, and once the host has checked the visitor in,
+ *  a review. */
+function SavedBooking({ booking }: { booking: BookingRecord }) {
+  const [status, setStatus] = useState<BookingStatus | null | undefined>(undefined)
+  const [failed, setFailed] = useState(false)
+
+  useEffect(() => {
+    const controller = new AbortController()
+    fetchBookingStatus(booking.reference, controller.signal)
+      .then(setStatus)
+      .catch(() => {
+        if (!controller.signal.aborted) setFailed(true)
+      })
+    return () => controller.abort()
+  }, [booking.reference])
+
+  const canReview = status?.checked_in === true && !status.reviewed
+  return (
+    <div className="saved-booking">
+      <div>
+        <span className="saved-booking-label" role="status">
+          {failed ? 'Request sent · awaiting the host' : statusLabel(status)}
+        </span>
+        <strong>{booking.reference}</strong>
+      </div>
+      <p>
+        {formatVisitDate(booking.visitDate)} · {booking.guestCount}{' '}
+        {booking.guestCount === 1 ? 'guest' : 'guests'}
+      </p>
+      {isMomoCode(booking.payWithMomo) && (
+        <a className="momo-pay-link" href={momoDialHref(booking.payWithMomo)}>
+          Pay with MoMo · dial {momoUssd(booking.payWithMomo)}
+        </a>
+      )}
+      {canReview && (
+        <ReviewForm
+          reference={booking.reference}
+          onDone={() => setStatus((s) => (s ? { ...s, reviewed: true } : s))}
+        />
+      )}
+    </div>
   )
 }
 
@@ -258,17 +315,7 @@ export function SavedVisitsSheet({
                     {bookings.length > 0 && (
                       <div className="saved-booking-list">
                         {bookings.map((booking) => (
-                          <div className="saved-booking" key={booking.reference}>
-                            <div>
-                              <span className="saved-booking-label">Request sent · awaiting the host</span>
-                              <strong>{booking.reference}</strong>
-                            </div>
-                            <p>
-                              {formatVisitDate(booking.visitDate)} · {booking.guestCount}{' '}
-                              {booking.guestCount === 1 ? 'guest' : 'guests'}
-                              {booking.payWithMomo !== '' && ` · Pay with MoMo: ${booking.payWithMomo}`}
-                            </p>
-                          </div>
+                          <SavedBooking key={booking.reference} booking={booking} />
                         ))}
                       </div>
                     )}
