@@ -1,5 +1,6 @@
 """Home: the host's dashboard. Headline numbers and two charts over the
 bookings table, all computed in handlers into State; build() only draws.
+Each number is something the table really records (see compute()).
 "Add demo data" fills empty tables on request, never on load.
 
 Visits & receipts: every booking from the public site, by the reference the
@@ -41,13 +42,19 @@ class HomePage(App):
     booking_count = State(0)
     tourist_count = State(0)
     windowed = State(False)        # the read was full: numbers are partial
-    revenue_month = State("0")
+    counted = State(0)             # bookings the numbers are drawn from
+    demo_only = State(False)       # only DEMO rows so far: numbers are demo
+    demo_left_out = State(0)       # DEMO rows ignored beside real ones
+    requests_month = State("0")
+    requests_detail = State("")
     upcoming = State("0")
-    no_show_rate = State("0%")
-    no_show_detail = State("")
+    upcoming_detail = State("")
+    to_update = State("0")
+    paid_month = State("RWF 0")
+    receipt_count = State(0)
     refunds = State("0")
     refund_count = State(0)
-    revenue_bars = State([])       # [{x, y, w, h, fill, label, value}]
+    month_bars = State([])         # [{x, y, w, h, fill, label, value}]
     status_bars = State([])
     demo_busy = State(False)
     business_id = State("")
@@ -111,87 +118,107 @@ class HomePage(App):
     def money(self, n):
         return f"RWF {n:,.0f}"
 
-    def short(self, n):
-        if n >= 1000000:
-            return f"{n / 1000000:.1f}M"
-        elif n >= 1000:
-            return f"{n / 1000:.0f}k"
-        else:
-            return f"{n:.0f}"
+    def is_demo(self, d):
+        return (d.get("notes", "") or "") == "DEMO" or \
+            (d.get("tourist_name", "") or "")[:5] == "DEMO "
 
     def compute(self, rows):
+        """Only what the table really records. The public site takes no
+        payment and sends every booking as "reserved" with amount 0, so the
+        numbers lead with requests and visits, and money is shown as what
+        the host marked paid, never as sales. Demo rows are left out once
+        real bookings exist, and shown alone (and said so) until then."""
         now = dates.now()
+        today = now[:10]
         this_month = now[:7]
-        revenue = 0
+        real = [r for r in rows if not self.is_demo(r["data"])]
+        demo_count = len(rows) - len(real)
+        self.demo_only = len(real) == 0 and demo_count > 0
+        self.demo_left_out = demo_count if len(real) > 0 else 0
+        use = real if len(real) > 0 else rows
+        self.counted = len(use)
+        requests_month = 0
+        requests_all = 0
         upcoming = 0
-        visited = 0
-        no_show = 0
+        to_update = 0
+        paid_month = 0
         refunds = 0
         refund_count = 0
-        counts = {"reserved": 0, "confirmed": 0, "visited": 0,
+        ahead = []
+        counts = {"upcoming": 0, "to_update": 0, "visited": 0,
                   "no_show": 0, "cancelled": 0}
         by_month = {}
-        for r in rows:
+        for r in use:
             d = r["data"]
             status = d.get("status", "reserved")
             amount = d.get("amount", 0) or 0
             when = d["visit_date"]
-            if status in counts:
+            if (d.get("notes", "") or "")[:4] == WEB_MARK:
+                requests_all += 1
+                if (r.get("created_at", "") or "")[:7] == this_month:
+                    requests_month += 1
+            if status in ["reserved", "confirmed"]:
+                if when[:10] >= today:
+                    upcoming += 1
+                    counts["upcoming"] += 1
+                    ahead.append(when)
+                else:
+                    to_update += 1
+                    counts["to_update"] += 1
+            elif status in counts:
                 counts[status] += 1
-            if status == "visited":
-                visited += 1
-            if status == "no_show":
-                no_show += 1
-            if status in ["reserved", "confirmed"] and when >= now:
-                upcoming += 1
-            if d.get("paid", False) and status != "cancelled":
-                month = when[:7]
-                by_month[month] = by_month.get(month, 0) + amount
-                if month == this_month:
-                    revenue += amount
+            if status != "cancelled":
+                by_month[when[:7]] = by_month.get(when[:7], 0) + 1
+                if d.get("paid", False) and when[:7] == this_month:
+                    paid_month += amount
             if d.get("refund_due", False):
                 refunds += amount
                 refund_count += 1
-        self.revenue_month = self.money(revenue)
+        self.requests_month = f"{requests_month}"
+        self.requests_detail = (f"{requests_all} since you started"
+                                if requests_all > 0
+                                else "None collected yet")
         self.upcoming = f"{upcoming}"
+        nxt = sorted(ahead)
+        self.upcoming_detail = (f"Next: {dates.format(nxt[0], 'medium')}"
+                                if len(nxt) > 0 else "Nothing booked ahead")
+        self.to_update = f"{to_update}"
+        self.paid_month = self.money(paid_month)
         self.refunds = self.money(refunds)
         self.refund_count = refund_count
-        finished = visited + no_show
-        if finished > 0:
-            self.no_show_rate = f"{no_show * 100 / finished:.0f}%"
-            self.no_show_detail = f"{no_show} of {finished} finished visits"
-        else:
-            self.no_show_rate = "0%"
-            self.no_show_detail = "No finished visits yet"
 
-        # Revenue for this month and the five before it, oldest first.
+        # Booked visits by month: four months back, this one and the next,
+        # which is still filling up.
         names = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug",
                  "Sep", "Oct", "Nov", "Dec"]
         year = int(now[:4])
         month = int(now[5:7])
         months = []
         for i in range(6):
-            mm = month - 5 + i
+            mm = month - 4 + i
             yy = year
             if mm <= 0:
                 mm += 12
                 yy -= 1
+            if mm > 12:
+                mm -= 12
+                yy += 1
             key = f"{yy}-{mm:02d}"
             months.append({"label": names[mm - 1],
                            "value": by_month.get(key, 0)})
-        self.revenue_bars = self.bars(months, ["#2563eb", "#2563eb",
-                                               "#2563eb", "#2563eb",
-                                               "#2563eb", "#2563eb"],
-                                      True)
+        self.month_bars = self.bars(months, ["#2563eb", "#2563eb",
+                                             "#2563eb", "#2563eb",
+                                             "#2563eb", "#93c5fd"])
         self.status_bars = self.bars([
-            {"label": "Reserved", "value": counts["reserved"]},
-            {"label": "Confirmed", "value": counts["confirmed"]},
+            {"label": "Upcoming", "value": counts["upcoming"]},
+            {"label": "To update", "value": counts["to_update"]},
             {"label": "Visited", "value": counts["visited"]},
             {"label": "No-show", "value": counts["no_show"]},
             {"label": "Cancelled", "value": counts["cancelled"]},
-        ], ["#3b82f6", "#8b5cf6", "#16a34a", "#d97706", "#dc2626"], False)
+        ], ["#3b82f6", "#d97706", "#16a34a", "#dc2626", "#8a8f98"])
 
     def compute_visits(self, rows, issued):
+        self.receipt_count = len(issued)
         numbers = {}
         for x in issued:
             numbers[x["data"].get("reference", "")] = \
@@ -434,7 +461,7 @@ class HomePage(App):
         data["amount"] = total
         await workpeg.update_row(self.bookings_table, row_id, {"data": data})
 
-    def bars(self, items, colors, is_money):
+    def bars(self, items, colors):
         """Bar geometry for a CHART_W x CHART_H canvas: 24 px above for the
         value, 28 px below for the label."""
         top = 24
@@ -457,7 +484,7 @@ class HomePage(App):
                 "cx": i * slot + slot / 2,
                 "fill": colors[i],
                 "label": items[i]["label"],
-                "value": self.short(value) if is_money else f"{value}",
+                "value": f"{value}",
             })
         return out
 
@@ -632,42 +659,58 @@ class HomePage(App):
             )
         else:
             return Column(
+                Row(
+                    Tag("Demo data", tone="warning"),
+                    Expanded(Text("These numbers come from the DEMO rows. "
+                                  "Your first real booking replaces them.",
+                                  variant="muted")),
+                    gap=8, align="center", visible=self.demo_only,
+                ),
                 Wrap(
-                    StatCard("cash", "Revenue this month",
-                             self.revenue_month,
-                             "Paid bookings, cancellations left out"),
-                    StatCard("calendar-event", "Upcoming bookings",
-                             self.upcoming, "Reserved or confirmed, ahead"),
-                    StatCard("user-x", "No-show rate", self.no_show_rate,
-                             self.no_show_detail),
-                    StatCard("receipt-refund", "Refunds owed", self.refunds,
-                             f"{self.refund_count} cancelled paid bookings"),
+                    StatCard("world", "Requests this month",
+                             self.requests_month, self.requests_detail),
+                    StatCard("calendar-event", "Upcoming visits",
+                             self.upcoming, self.upcoming_detail),
+                    StatCard("calendar-question", "Past visits to update",
+                             self.to_update,
+                             "Still reserved after the visit date"),
+                    StatCard("cash", "Marked paid this month",
+                             self.paid_month,
+                             f"{self.receipt_count} receipts issued; "
+                             "the public site takes no payment"),
                     spacing=16,
                 ),
+                Text(f"{self.refunds} owed back on {self.refund_count} "
+                     "cancelled bookings that were paid.", tone="warning",
+                     visible=self.refund_count > 0),
                 Text(f"Numbers cover the latest {self.booking_count} "
                      "bookings.", variant="caption", visible=self.windowed),
+                Text(f"{self.demo_left_out} DEMO bookings are left out of "
+                     "these numbers.", variant="caption",
+                     visible=self.demo_left_out > 0),
                 Wrap(
                     Container(
                         Column(
-                            Text("Revenue per month", variant="heading"),
-                            Text("Paid, not cancelled, by visit month (RWF)",
-                                 variant="caption"),
+                            Text("Visits per month", variant="heading"),
+                            Text("Booked visits by visit date, cancellations "
+                                 "left out. The last bar is next month, "
+                                 "still filling up.", variant="caption"),
                             Canvas(
                                 Line(x1=0, y1=CHART_H - 28, x2=CHART_W,
                                      y2=CHART_H - 28, stroke=AXIS),
                                 *[Rect(x=b["x"], y=b["y"], w=b["w"],
                                        h=b["h"], fill=b["fill"], radius=4)
-                                  for b in self.revenue_bars],
+                                  for b in self.month_bars],
                                 *[CanvasText(b["value"], x=b["cx"],
                                              y=b["y"] - 8, fill=AXIS,
                                              font="12px sans-serif",
                                              align="center")
-                                  for b in self.revenue_bars],
+                                  for b in self.month_bars],
                                 *[CanvasText(b["label"], x=b["cx"],
                                              y=CHART_H - 8, fill=AXIS,
                                              font="12px sans-serif",
                                              align="center")
-                                  for b in self.revenue_bars],
+                                  for b in self.month_bars],
                                 width=CHART_W, height=CHART_H,
                             ),
                             gap=8,
@@ -676,9 +719,10 @@ class HomePage(App):
                     ),
                     Container(
                         Column(
-                            Text("Bookings by status", variant="heading"),
-                            Text(f"All {self.booking_count} bookings",
-                                 variant="caption"),
+                            Text("Where bookings stand", variant="heading"),
+                            Text(f"{self.counted} bookings. \"To update\" "
+                                 "are past visits nobody marked visited, "
+                                 "no-show or cancelled.", variant="caption"),
                             Canvas(
                                 Line(x1=0, y1=CHART_H - 28, x2=CHART_W,
                                      y2=CHART_H - 28, stroke=AXIS),
