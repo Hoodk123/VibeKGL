@@ -167,6 +167,7 @@ def auth_callback():
 # ============================================================ peg routes
 SAFE_ID = re.compile(r"^[A-Za-z0-9_-]{1,64}$")
 MOMO = re.compile(r"^\d{4,10}$")
+PHONE = re.compile(r"^\+?\d{7,15}$")
 
 
 class PlaceIn(BaseModel):
@@ -181,6 +182,7 @@ class PlaceIn(BaseModel):
     meeting_point: str = Field("", max_length=160)
     languages: str = Field("", max_length=120)
     momo_pay_code: str = Field("", max_length=20)
+    phone: str = Field("", max_length=20)
     photos: list[str] = Field(default_factory=list, max_length=3)
     rating: Optional[float] = Field(None, ge=0, le=5)
 
@@ -203,7 +205,11 @@ def publish_places(body: PlacesBody, authorization: Optional[str] = Header(None)
         # never shown to tourists as a code to dial.
         momo = p.momo_pay_code.strip()
         momo = momo if MOMO.match(momo) else ""
-        clean.append({**p.model_dump(), "photos": photos, "momo_pay_code": momo})
+        # A public phone is + and 7 to 15 digits (spaces dropped), or nothing.
+        phone = "".join(p.phone.split())
+        phone = phone if PHONE.match(phone) else ""
+        clean.append({**p.model_dump(), "photos": photos, "momo_pay_code": momo,
+                      "phone": phone})
     n = store.replace_places(who[0], clean)
     return {"published": n}
 

@@ -6,7 +6,7 @@ import math
 from workpeg.ui import (
     App, State, Padding, Column, Row, Wrap, Container, ConstrainedBox,
     Expanded, Spacer, Text, Button, Icon, Image, Tag, Divider, Input,
-    TextInput, TextArea, Select, Switch, FileUpload, Spinner, Modal,
+    TextInput, TextArea, PhoneInput, Select, Switch, FileUpload, Spinner, Modal,
     Canvas, CanvasImage, Circle, biz_url, http, navigate, route,
     set_title, store, toast, viewport, workpeg,
 )
@@ -56,6 +56,7 @@ class PlacePage(App):
     longitude = State("")
     meeting_point = State("")
     momo_pay_code = State("")
+    phone = State("")
     languages = State("")
     photo_1 = State("")
     photo_2 = State("")
@@ -112,6 +113,7 @@ class PlacePage(App):
         self.longitude = f"{lng}" if lng is not None else ""
         self.meeting_point = d.get("meeting_point", "")
         self.momo_pay_code = d.get("momo_pay_code", "")
+        self.phone = d.get("phone", "") or ""
         self.languages = d.get("languages", "")
         self.photo_1 = d.get("photo_1", "") or ""
         self.photo_2 = d.get("photo_2", "") or ""
@@ -269,6 +271,9 @@ class PlacePage(App):
     def set_momo_pay_code(self, value):
         self.momo_pay_code = value
 
+    def set_phone(self, value):
+        self.phone = value
+
     def bad_link(self, value):
         """A public photo link is optional; when given it must be https."""
         v = value.strip()
@@ -353,6 +358,7 @@ class PlacePage(App):
         data["neighborhood"] = self.neighborhood
         data["meeting_point"] = self.meeting_point
         data["momo_pay_code"] = self.momo_pay_code
+        data["phone"] = self.phone
         data["languages"] = self.languages
         data["category"] = self.category if self.category != "" else None
         data["latitude"] = (float(self.latitude) if self.latitude != ""
@@ -559,6 +565,10 @@ class PlacePage(App):
                                     on_change=self.set_momo_pay_code),
                           label="MoMo Pay code",
                           hint="Tourists pay you with this merchant code."),
+                    PhoneInput(value=self.phone, on_change=self.set_phone,
+                               country="RW", label="Public phone",
+                               hint="Shown on the public site as Call the "
+                                    "host. Leave empty to hide it."),
                     gap=16,
                 ),
                 variant="card", padding=24,

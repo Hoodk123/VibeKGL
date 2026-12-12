@@ -100,3 +100,13 @@ def test_bad_momo_code_is_dropped():
     c.put("/api/v1/peg/places", headers=h, json={"places": [
         {**PLACE, "momo_pay_code": " 021422 "}]})
     assert place()["momo_pay_code"] == "021422"
+
+
+def test_public_phone_is_cleaned():
+    h = token()
+    c.put("/api/v1/peg/places", headers=h, json={"places": [
+        {**PLACE, "phone": "+250 788 123 456"}]})
+    assert place()["phone"] == "+250788123456"
+    c.put("/api/v1/peg/places", headers=h, json={"places": [
+        {**PLACE, "phone": "call me"}]})
+    assert place()["phone"] == ""

@@ -1,4 +1,4 @@
-import { Bookmark, CalendarDays, ExternalLink, Languages, MapPin, Navigation, Star } from 'lucide-react'
+import { Bookmark, CalendarDays, ExternalLink, Languages, MapPin, Navigation, Phone, Star } from 'lucide-react'
 import { CategoryTile } from '@/components/category-tile'
 import { Button } from '@/components/ui/button'
 import {
@@ -100,6 +100,13 @@ export function ExperienceDetailSheet({
                     <span>{experience.languages.join(', ')}</span>
                   </p>
                 </section>
+              )}
+
+              {experience.phone !== '' && (
+                <a className="detail-call-host" href={`tel:${experience.phone}`}>
+                  <Phone aria-hidden="true" size={16} />
+                  Call the host · {experience.phone}
+                </a>
               )}
 
               <section className="detail-location-note" aria-label="Meeting point">
